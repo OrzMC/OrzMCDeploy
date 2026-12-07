@@ -619,6 +619,25 @@ easybot_fix_bots_perms >/dev/null 2>&1
 check "无 bots.yaml 时不跑容器修复" "0" "${#DOCKER_CALLS[@]}"
 
 # ===========================================================================
+section "wsl_run 不吞调用方 stdin（doctor 容器遍历回归）"
+# wsl.exe 默认把 stdin 全部吃掉：doctor 用 `while read` + here-string 遍历容器，
+# 第一轮之后输入就没了 → 只检查到第一个容器（若它无 compose 标签就误报）。
+WSLT="$TMP/wsl"; mkdir -p "$WSLT"
+printf 'DOCKER_BACKEND=wsl\nWSL_DISTRO=\n' > "$WSLT/.env"
+DATA_ROOT="$WSLT"
+env_file() { printf '%s/.env' "$WSLT"; }
+MODE=windows
+wsl.exe() {
+    # 模拟真 wsl.exe：把 stdin 读干（若调用方没做 </dev/null，下游 read 就拿不到东西）
+    cat >/dev/null
+    printf 'ok\n'
+}
+out="$(printf 'keep\n' | { wsl_run 'true' >/dev/null; IFS= read -r after && printf '%s\n' "$after"; })"
+check "wsl_run 后调用方 stdin 未被吞" "keep" "$out"
+unset -f wsl.exe
+MODE=posix
+
+# ===========================================================================
 echo ""
 echo "=============================================="
 echo "结果: $PASS 通过, $FAIL 失败"
