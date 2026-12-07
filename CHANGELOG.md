@@ -11,6 +11,32 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.7.7] - 2026-12-07
+
+### Changed
+
+- **MCSManager 10.22.1 → 10.22.2**（`mcsmanager-web` + `mcsmanager-daemon`，digest 锁定）：
+  上游要求**面板与守护进程同步升级**（多数修复在 daemon 侧），无配置迁移、无破坏性 API 变更。
+  - **安全**：修 URL 下载的 DNS 重绑定 SSRF（逐跳固定已校验 IP）；修计划任务删除时
+    缺少名称校验导致的路径穿越（panel / daemon / common 三层加固）。
+  - **Docker 型实例**：修 AutoRemove 容器退出后实例卡在「运行中」且无法再启动；
+    修启动请求未 await、启动失败清理竞态导致的残留容器。
+  - **文件/模组管理**：修子目录 Mod 报「文件未找到」与同名文件误操作；Mod 更新改为
+    先下载校验再替换（此前先删旧 jar，下载失败即丢失）；上传队列不再因单个文件失败而卡死。
+  - 其余：实例列表第 N 页搜索结果为空、配置路径前缀时 SSO 跳转离开面板、手机端独立背景图。
+  - 镜像默认 `CMD`（`node app.js --max-old-space-size=8192`）**未变**，本仓库的降堆覆盖
+    （`DAEMON_NODE_HEAP_MB`，缺省 384）继续有效，无需改 `command`。
+- **EasyBot 本次不升级**：仓库仍锁 `0.0.47`。上游 0.0.48–0.0.50 含破坏性变更
+  （`adapters:` 段改为 `bots.yaml` 且写了会拒绝启动、`GET /api/v1/adapters` 移除、
+  存储 schema v5 只前向迁移），**等 0.0.51 发布后作为一次带迁移的发版单独处理**。
+
+### 升级须知
+
+1. **重建容器**：digest 变了，需 `./orzmc.sh -d <数据目录> stop && ./orzmc.sh -d <数据目录> up`
+   （web 与 daemon 一起重建；只升一侧会与上游「两侧同步」的前提不符）。
+2. 数据与备份无需迁移：`$DATA_ROOT` 布局不变，面板/实例数据原样沿用。
+3. EasyBot 容器不受影响（digest 未变，`up` 不会重建它）。
+
 ## [0.7.6] - 2026-11-25
 
 ### Changed

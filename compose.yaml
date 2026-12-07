@@ -20,7 +20,7 @@ services:
       resources:
         limits:
           memory: 512M      # 防御性保险丝：面板占用平稳，固定上限即可
-    image: githubyumao/mcsmanager-web@sha256:ab1bb06ab6df8e5a545b073b4a8936c8ed7f193e3ee58de633b6d1f1406b9761
+    image: githubyumao/mcsmanager-web@sha256:854ee5f62b763601c0f418b880de8e21a2f731102cedbefaa93f4121cbe0d8e6
     container_name: orzmc-mcsmanager-web
     restart: unless-stopped
     environment:
@@ -39,11 +39,12 @@ services:
       resources:
         limits:
           memory: "${DAEMON_MEMORY_LIMIT:-512M}"
-    image: githubyumao/mcsmanager-daemon@sha256:936023ca9f2ede735faf8be06f5fec01c71bb98228e0105e08786093bddc5472
+    image: githubyumao/mcsmanager-daemon@sha256:7307e82963975767a923c4db1e3d1607222854b40f19ce63a22b51b4b9ec73dc
     container_name: orzmc-mcsmanager-daemon
     restart: unless-stopped
     # 覆盖镜像默认 CMD（原为 --max-old-space-size=8192）才能真正降堆：
     # 命令行 flag 优先级高于 NODE_OPTIONS（只设 env 无效）。
+    # 已核对 10.22.2 daemon 默认 CMD 仍是 `node app.js --max-old-space-size=8192`，此处无需改。
     command: ["node", "--max-old-space-size=${DAEMON_NODE_HEAP_MB:-384}", "app.js"]
     environment:
       TZ: "${TZ}"
