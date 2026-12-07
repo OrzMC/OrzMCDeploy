@@ -80,13 +80,15 @@ is_wsl_backend() { is_windows && [ "$(docker_backend)" = "wsl" ]; }
 wsl_distro() { read_env_value WSL_DISTRO || true; }
 
 # 在 WSL 里执行一段命令：backend=wsl 时 compose / docker 调用统一经这里。
+# `</dev/null`：wsl.exe 默认会把**调用方 stdin 全吃光**，导致 `while read` 循环只跑第一轮
+# （doctor 的容器遍历会因此误报「容器没有 compose 标签」）。
 wsl_run() {
     local d
     d="$(wsl_distro)"
     if [ -n "$d" ]; then
-        wsl.exe -d "$d" -e bash -lc "$*"
+        wsl.exe -d "$d" -e bash -lc "$*" </dev/null
     else
-        wsl.exe -e bash -lc "$*"
+        wsl.exe -e bash -lc "$*" </dev/null
     fi
 }
 

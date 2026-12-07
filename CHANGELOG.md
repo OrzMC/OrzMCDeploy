@@ -11,6 +11,21 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.7.9] - 2026-12-07
+
+### Fixed
+
+- **WSL 后端下 `doctor` 误报「容器没有 compose 标签（可能是手工 docker run 起的）」**：
+  `wsl.exe` 会把**调用方 stdin 全吃光**，而 `doctor` 遍历容器用的是 `while read` + here-string，
+  第一轮之后输入就没了 → 只检查到第一个容器；若它恰好是面板托管的实例容器（`orzmc-velocity`，
+  无 compose 标签），整段就被判成「手工 docker run 起的」。
+  - `wsl_run` 现在显式 `</dev/null`（既修 `doctor`，也避免其它「循环里调 docker」的脚本中招）。
+  - 0.7.8 的 `bots.yaml` 权限修复不受影响。
+
+### 升级须知
+
+- 无需数据/配置动作：换包后跑 `./orzmc.sh -d <数据目录> doctor`，WSL 后端的 `WARN` 应回到 `0`。
+
 ## [0.7.8] - 2026-12-07
 
 ### Fixed
