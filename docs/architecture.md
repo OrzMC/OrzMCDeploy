@@ -80,6 +80,9 @@ $DATA_ROOT/
       {data,logs}         # Config/global.json 含 daemon key（权限 600，最高权限密钥）
     daemon/data/InstanceData/<uuid>/   # MCSManager 面板创建的实例数据（cwd，含 world/plugins/...）
   easybot/data/           # EasyBot 网关数据（uid/gid=10001）
+    bots.yaml             # bot 定义（0.0.48 起唯一真值，init 生成，ADR-044）
+    gateway.local.yaml    # 网关级本地覆盖（bot 不写在这里）
+    gateway.db            # SQLite（schema ≥v5 只前向迁移）
   # 注：ADR-027 前的旧部署可能有 caddy/ 与 cloudflared/（含隧道凭据=密钥），
   # 不再使用时请先归档再删除。
   # 注：ADR-025 起平台层不再生成 status/ 与 database/；旧部署遗留的这两个目录
@@ -758,6 +761,36 @@ WSL 原生 dockerd（`networkingMode=mirrored` + `userland-proxy=false`）走内
 
 **为什么不做成自动探测**：Desktop 与 WSL dockerd 可能同时存在（本机就是），
 「哪套在跑」只能是人的选择；静默切换会让已有实例的镜像/卷对不上，属不可逆操作。
+
+### ADR-044：EasyBot 0.0.48+ 的 bot 定义迁到 `bots.yaml`，部署侧代生成 + 前置门禁（2026-12-07）
+
+**背景**：EasyBot 0.0.48 把「平台适配器」重构成「bot 实例」（RFC-0002），带来三个对部署侧
+直接生效的变化：
+
+1. bot 定义只认 `{配置目录}/bots.yaml`（容器内 = `$DATA_ROOT/easybot/data/bots.yaml`）；
+   `gateway.yaml` / `gateway.local.yaml` 里**出现 `adapters:` 段直接拒绝启动**；
+2. 取消「设了凭据环境变量就自动启用适配器」，改由首启时一次性生成 `bots.yaml`（`EASYBOT_BOOTSTRAP_BOTS=0` 可关）；
+3. 存储 schema v4 → v5（`bot_id` 列回填为 platform，**只前向迁移**）。
+
+上游的首启自动生成只写 `token: ${VAR}`，**不写 `extra.app_id`**（App ID 是标识符不是密钥），
+而 QQ / 飞书缺 App ID 就无法登录——若交给上游生成，本仓库的默认部署（QQ）会「启动成功但连不上」。
+
+**决策**：
+
+1. `init` 新增 `ensure_easybot_bots_file`：按 `templates/bots.yaml` 生成 `bots.yaml`
+   （`id`/`platform` 都是 `qq`、`token: ${QQ_CLIENT_SECRET}`、`extra.app_id` 取自 `.env` 的
+   `QQBOT_APP_ID`），**绝不覆盖已有文件**；没配 QQ 凭据时不生成（交给后台「Bots」页）。
+   单 bot 部署 `id == platform`，插件侧会话 key / target（`qq:<chatId>`）零迁移。
+2. `init` / `up` / `validate` 前置门禁 `check_easybot_config`：`gateway*.yaml` 里出现顶层
+   `adapters:` 段就**直接报错退出**（附备份 + 删除 + 改 bots.yaml 的步骤），不让用户面对
+   「容器反复重启」。`ENABLE_EASYBOT=false` 时跳过。
+3. `warn_easybot_missing_app_id`：已存在的 `bots.yaml` 里 qq bot 缺 `app_id` 时告警
+   （覆盖「曾手工升到 0.0.48+、文件由上游自动生成」的存量机器）。
+4. `gateway.local.yaml` 模板只留网关级覆盖；微信仍 opt-in，但改为在「Bots」页新建
+   `platform: wechat` 的 bot 后扫码。
+
+**影响**：`$DATA_ROOT` 新增一个由 init 引导的文件（`easybot/data/bots.yaml`，不含密钥，
+权限 600）；升级路径见 `docs/usage.md` §7.6；旧 `adapters:` 覆盖的机器必须删掉该段才能启动。
 
 ### 已归档 ADR 索引（正文见 git 历史）
 

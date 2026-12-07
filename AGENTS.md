@@ -74,7 +74,8 @@ compose.yaml            平台层编排（name: orzmc，镜像 digest 锁定，�
 templates/              首次 init 的配置模板
   eagler/               反代片段（jar/插件与版本全由 MCSM 面板管，ADR-041/042；velocity.toml 在面板实例目录）
   env                   唯一 .env 模板（LAN_HOST_IP + LAN_*_PORT + EasyBot 凭据）
-  gateway.local.yaml    EasyBot 覆盖配置模板（只占位不写 adapters；init 生成到 DATA_ROOT）
+  gateway.local.yaml    EasyBot 网关级覆盖模板（bot 不写这里；0.0.48 起 adapters: 段会拒启，ADR-044）
+  bots.yaml             EasyBot bot 定义模板（init 按 QQBOT_APP_ID 生成到 DATA_ROOT，ADR-044）
   compose.site.yaml     站点增量 override 模板（init 生成到 DATA_ROOT/compose.site.yaml，
                          升级/换包不丢；compose_cmd 检测到即 -f 追加，ADR-022）
 lib/common.sh           共享函数库（DATA_ROOT 解析、compose 封装、目录引导、平台层 detect_os/win_path/win_daemon_*）
@@ -148,7 +149,7 @@ tests/eaglercraft_probe.py Eaglercraft 握手探针（手工验收用，不进 C
 ```bash
 for f in *.sh lib/*.sh tests/*.sh; do bash -n "$f"; done
 shellcheck -x --shell=bash *.sh lib/*.sh tests/*.sh
-bash tests/windows_ci.sh      # Windows 分支逻辑 + env 读取语义 + 前端拓扑 4 象限 + 多后端 + 基岩端口（112 项）
+bash tests/windows_ci.sh      # Windows 分支逻辑 + env 读取语义 + 前端拓扑 4 象限 + 多后端 + 基岩端口 + EasyBot bots.yaml/adapters 门禁（123 项）
 bash tests/docs_check.sh      # 文档链接/锚点
 python3 -m py_compile tests/eaglercraft_probe.py   # Eaglercraft 握手探针语法（手工工具）
 ./orzmc.sh -d /tmp/orzmc-test init && ./orzmc.sh -d /tmp/orzmc-test validate
@@ -183,7 +184,8 @@ T1–T5 与三端共存（T6）已在测试服实测通过（四象限 + 插件�
 - 镜像一律用 **digest 锁定**（`image: xxx@sha256:...`），升级走
   `update-image-digests.sh` + git commit，回滚走 `git revert`。
 - `ensure_*` 引导函数**绝不覆盖已有文件**（`ensure_env_file`、`ensure_site_override`、
-  `ensure_easybot_local_config`）；想用新模板重建引导文件：删旧文件后重新 `./orzmc.sh init`。
+  `ensure_easybot_local_config`、`ensure_easybot_bots_file`）；想用新模板重建引导文件：
+  删旧文件后重新 `./orzmc.sh init`。
 - **macOS / Docker Desktop 写盘走宿主用户**：容器内 uid 检查通过后，实际磁盘写入由
   macOS 侧文件共享进程（宿主用户）执行；`runAs 1000:1000` 的容器在宿主目录属主非该
   用户时仍会写盘失败（Operation not permitted / AccessDenied）。生产 macOS 将实例目录

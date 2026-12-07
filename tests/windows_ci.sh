@@ -534,6 +534,62 @@ check "Geyser 端口并入 OrzMC-MC-UDP（19134 媒体）" "yes" \
     "$(printf '%s' "$fw2out" | grep -q "OrzMC-MC-UDP.*19134" && echo yes || echo no)"
 
 # ===========================================================================
+section "EasyBot：bots.yaml 生成 + adapters 门禁（ADR-044）"
+EB="$TMP/eb"; mkdir -p "$EB"
+cp "$REPO_ROOT/templates/env" "$EB/.env"
+# 模板里已有同名键（首现优先），必须改原行而不是追加
+sed -i 's/^QQBOT_APP_ID=.*/QQBOT_APP_ID=102000123/' "$EB/.env"
+DATA_ROOT="$EB"
+env_file() { printf '%s/.env' "$EB"; }
+ensure_easybot_bots_file >/dev/null 2>&1
+BOTS="$EB/easybot/data/bots.yaml"
+check "init 生成 bots.yaml" "yes" "$([ -f "$BOTS" ] && echo yes || echo no)"
+check "bots.yaml 写入 extra.app_id（上游首启自动成型不写）" "1" \
+    "$(grep -c 'app_id: "102000123"' "$BOTS")"
+check "bots.yaml 只写 token 引用（不落密钥）" "1" \
+    "$(grep -c "token: \${QQ_CLIENT_SECRET}" "$BOTS")"
+check "bots.yaml id == platform（单 bot 部署零迁移）" "2" \
+    "$(grep -cE '^ *(- )?(id|platform): qq$' "$BOTS")"
+# Windows/MSYS 上 chmod 不改变 NTFS 权限位（stat 恒为 644），只在支持 POSIX 权限位时断言
+PROBE="$TMP/chmod-probe"; printf 'x\n' > "$PROBE"; chmod 600 "$PROBE"
+if [ "$(stat -c %a "$PROBE")" = "600" ]; then
+    check "bots.yaml 权限 600" "600" "$(stat -c %a "$BOTS")"
+else
+    ok "本机不支持 POSIX 权限位（Windows/MSYS）：跳过 bots.yaml 权限断言"
+fi
+printf '# sentinel\n' >> "$BOTS"
+ensure_easybot_bots_file >/dev/null 2>&1
+check "已有 bots.yaml 不被覆盖" "1" "$(grep -c '^# sentinel$' "$BOTS")"
+EB2="$TMP/eb2"; mkdir -p "$EB2"
+cp "$REPO_ROOT/templates/env" "$EB2/.env"
+sed -i 's/^QQBOT_APP_ID=.*/QQBOT_APP_ID=/' "$EB2/.env"
+DATA_ROOT="$EB2"
+env_file() { printf '%s/.env' "$EB2"; }
+ensure_easybot_bots_file >/dev/null 2>&1
+check "无 QQ 凭据时不代生成（交给 Bots 页）" "no" \
+    "$([ -f "$EB2/easybot/data/bots.yaml" ] && echo yes || echo no)"
+
+# 门禁：0.0.48 起 gateway*.yaml 里的 adapters: 会让 EasyBot 拒绝启动
+DATA_ROOT="$EB"; env_file() { printf '%s/.env' "$EB"; }
+GW="$EB/easybot/data/gateway.local.yaml"
+printf '# adapters:\n#   wechat:\n#     enabled: true\nserver:\n  host: "0.0.0.0"\n' > "$GW"
+check "注释掉的 adapters 不误判" "no" "$(easybot_legacy_adapters_file >/dev/null && echo yes || echo no)"
+printf 'server:\n  host: "0.0.0.0"\nadapters:\n  wechat:\n    enabled: true\n' > "$GW"
+check "定位到含 adapters 的覆盖文件" "yes" "$(easybot_legacy_adapters_file >/dev/null && echo yes || echo no)"
+err="$( bash -c 'source "$1"; DATA_ROOT="$2"; check_easybot_config' _ "$LIB" "$EB" 2>&1 || true )"
+case "$err" in
+    *adapters*.*bots.yaml*) ok "check_easybot_config 拦下并指向 bots.yaml 迁移" ;;
+    *) fail "check_easybot_config 报错信息不完整: $err" ;;
+esac
+sed -i 's/^ENABLE_EASYBOT=.*/ENABLE_EASYBOT=false/' "$EB/.env"
+if ( DATA_ROOT="$EB"; env_file() { printf '%s/.env' "$EB"; }; check_easybot_config ) >/dev/null 2>&1; then
+    ok "ENABLE_EASYBOT=false 时不做 adapters 拦截（不跑 easybot）"
+else
+    fail "ENABLE_EASYBOT=false 时不应拦截"
+fi
+DATA_ROOT="$EB"
+
+# ===========================================================================
 echo ""
 echo "=============================================="
 echo "结果: $PASS 通过, $FAIL 失败"

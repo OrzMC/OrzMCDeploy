@@ -1,0 +1,33 @@
+# ===========================================================================
+# EasyBot bot 定义（bots.yaml）—— EasyBot ≥0.0.48 的**唯一真值**（ADR-044）
+#
+# init 生成到 $DATA_ROOT/easybot/data/bots.yaml（由容器内 EASYBOT_HOME 决定），
+# 与 gateway.local.yaml 一样**绝不覆盖已有文件**。
+#
+# 为什么需要它：0.0.48 起 EasyBot 不再「设了凭据环境变量就自动启用适配器」，bot 只在
+# 本文件（或管理后台「Bots」页）里声明；`gateway.yaml` / `gateway.local.yaml` 里出现
+# `adapters:` 段会**拒绝启动**。
+#
+# 为什么不交给上游「首启自动生成」：上游只会写 `token: ${VAR}`，不会写 `extra.app_id`，
+# 而飞书/QQ 缺 App ID 就连不上（App ID 是标识符，不是密钥）。这里由 init 一并写好。
+#
+# 下面这条是 QQ（QQ 开放平台官方 bot）：
+#   - `id` 与 `platform` 都是 `qq`：单 bot 部署 id == platform，插件里的会话 key /
+#     target 前缀（如 `qq:<chatId>`）与 0.0.47 完全一致，升级零迁移。
+#   - `token` 只写 `${QQ_CLIENT_SECRET}` **引用**，密钥不落盘（容器 env 由 compose 注入）。
+#   - `extra.app_id` = QQ 开放平台的 AppID（`.env` 的 QQBOT_APP_ID）；换账号要同步改这里，
+#     或在后台「Bots」页编辑，或 `easybot bots set qq --app-id <新 AppID>`。
+#
+# 加平台 / 加实例：优先用管理后台「Bots」页（写入本文件并立即生效）；
+# 手写等价（同平台多实例只要换 id，小写且全局唯一）。个人微信没有凭据字段，
+# 必须显式写一条 `platform: wechat` 的 bot，然后在「Bots」页点「扫码登录」。
+# ===========================================================================
+version: 1
+bots:
+  - id: qq
+    platform: qq
+    enabled: true
+    token: ${QQ_CLIENT_SECRET}
+    extra:
+      app_id: "__QQBOT_APP_ID__"
+    dataDir: bots/qq

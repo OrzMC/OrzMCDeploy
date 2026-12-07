@@ -178,7 +178,7 @@ export ORZMC_DATA_ROOT=<数据目录>      # 长期使用（同一台机器多�
 | `DOCKER_BACKEND` | 可选 | **Windows 专用**：`desktop`（缺省）或 `wsl`。`wsl` = 容器跑在 WSL 原生 dockerd、compose 转交 WSL 执行——为的是拿回真实玩家源 IP（Desktop 的端口转发会把源地址改写成 `172.18.0.1`）。见 ADR-043 与附录 F |
 | `WSL_DISTRO` | 可选 | `DOCKER_BACKEND=wsl` 时的目标发行版（如 `Ubuntu`）；留空 = `wsl.exe` 的默认发行版 |
 
-EasyBot 的可选适配器（Telegram / Discord / 飞书）与微信禁用见 [§7.4](#74-可选适配器与微信)。
+EasyBot 的可选适配器（Telegram / Discord / 飞书）与微信禁用见 [§7.4](#74-可选平台与微信)。
 
 **插件数据库默认用本地存储**：平台层不内置 MariaDB（ADR-025）。需要 MySQL/MariaDB 时
 在 `$DATA_ROOT/compose.site.yaml` 用站点增量加回，升级换包不丢（见
@@ -204,7 +204,8 @@ EasyBot 的可选适配器（Telegram / Discord / 飞书）与微信禁用见 [�
 |---|---|
 | `$DATA_ROOT/.env` | 由 `templates/env` 生成（`DATA_ROOT` 行按生效值改写） |
 | `$DATA_ROOT/compose.site.yaml` | 站点增量模板（`templates/compose.site.yaml`） |
-| `$DATA_ROOT/easybot/data/gateway.local.yaml` | EasyBot 本地覆盖（`templates/gateway.local.yaml`） |
+| `$DATA_ROOT/easybot/data/gateway.local.yaml` | EasyBot 本地覆盖（`templates/gateway.local.yaml`；bot 定义**不在这里**） |
+| `$DATA_ROOT/easybot/data/bots.yaml` | EasyBot bot 定义（`templates/bots.yaml`；0.0.48 起的唯一真值，ADR-044） |
 
 想用仓库新模板重建某个文件时：先备份/删除旧文件，再 `./orzmc.sh -d <数据目录> init`
 （`ensure_*` 永不覆盖已有文件）。
@@ -272,8 +273,9 @@ services:
 # 1. 拉取并刷新 digest（默认 3 个服务：mcsmanager-web / daemon / easybot）
 ./update-image-digests.sh
 #    指定服务：./update-image-digests.sh easybot
-#    easybot 用**发布 tag**（非 latest）：EASYBOT_TAG=0.0.47 ./update-image-digests.sh easybot
+#    easybot 用**发布 tag**（非 latest）：EASYBOT_TAG=0.0.51 ./update-image-digests.sh easybot
 #    （上游 `latest` 跟踪 main 分支，不是发布构建）
+#    注意：0.0.48 起 bot 定义只在 bots.yaml，升级前先看 §7.6 的迁移步骤。
 
 # 2. 审查改动并提交（回到仓库根目录）
 git diff -- compose.yaml
@@ -665,7 +667,9 @@ EasyBot 是统一 IM 网关：QQ 走 **QQ 开放平台**官方 bot 凭据（`.en
 2. **API 密钥** → 创建**客服类**密钥（`sk-xxxx…`），填进插件 `api_key`。
 3. **会话管理** → 为各平台建会话，复制**会话 key**（如 `qq:conv_xxxx`）填进插件。
    注意：这是 EasyBot 分配的会话 key，**不是**平台原生 ID（QQ 群号等）。
-4. 确认适配器在线：`docker logs orzmc-easybot` 出现 `QQ Gateway ready`。
+4. **Bots 页**：确认 QQ bot 已连接（`id`/`platform` 均为 `qq`，定义在
+   `$DATA_ROOT/easybot/data/bots.yaml`，`init` 生成，见 §7.6）；改 App ID / 增删平台都在这一页。
+5. 确认适配器在线：`docker exec orzmc-easybot easybot doctor`，或日志出现 `QQ Gateway ready`。
 
 ### 7.2 插件 `easybot.yml`
 
@@ -691,32 +695,50 @@ platforms:
   （+`websocketconnect`）；② `target_grants` 里该 key 的 `subject_id` 对目标
   `platform+chat_id` 有 `messages:send` 授权。
 
-### 7.4 可选适配器与微信
+### 7.4 可选平台与微信
 
-- 变量值写 `$DATA_ROOT/.env`，再在 `$DATA_ROOT/compose.site.yaml` 的 `easybot.environment`
-  引用（**不要改包内 `compose.yaml`**，升级换包会丢，见 §4.4）：`TELEGRAM_BOT_TOKEN`、
-  `DISCORD_BOT_TOKEN`、`FEISHU_APP_ID` + `FEISHU_APP_SECRET`。启用即加一行，勿注入空串。
-- 微信为扫码登录，**opt-in**：缺省不启用（模板不写 `adapters` 覆盖），且 `enabled: false`
-  也能正常关闭（EasyBot 0.0.47 修了 0.0.46 上「显式禁用反被健康监控拉起」的回归）。
-  不想要就不用写；旧版（≤0.0.45）`init` 生成的 `gateway.local.yaml` 里那条
-  `enabled: false` 可以留着，也可以删。
-- 要**接入微信**：在 `$DATA_ROOT/easybot/data/gateway.local.yaml` 写显式开启，再重启容器：
-
-  ```yaml
-  adapters:
-    wechat:
-      enabled: true
-  ```
-
-  ```bash
-  docker restart orzmc-easybot
-  ```
+- **bot 定义只在 `bots.yaml`**（`$DATA_ROOT/easybot/data/bots.yaml`，`init` 生成，见 §7.6）：
+  EasyBot ≥0.0.48 不再「设了凭据环境变量就自动启用」；`gateway.yaml` / `gateway.local.yaml`
+  里出现 `adapters:` 段会**拒绝启动**（`./orzmc.sh validate` 会提前拦下并给出修法）。
+- **加平台**：变量值写 `$DATA_ROOT/.env`，在 `$DATA_ROOT/compose.site.yaml` 的
+  `easybot.environment` 里引用（**不要改包内 `compose.yaml`**，升级换包会丢，见 §4.4）：
+  `TELEGRAM_BOT_TOKEN`、`DISCORD_BOT_TOKEN`、`FEISHU_APP_ID` + `FEISHU_APP_SECRET`。
+  然后在后台「Bots」页新建 bot（飞书 / QQ 要填 App ID；保存即生效），或手写 `bots.yaml`
+  用 `${VAR}` 引用凭据。
+- **微信（个人号，扫码登录）**仍是 **opt-in**，但不再写 `adapters`：在「Bots」页新建
+  `platform: wechat` 的 bot → 行内点「扫码登录」，二维码直接显示在页面上（无头部署仍可用
+  终端日志里的二维码）。不需要就只有不建，没有任何覆盖项要写。
 
 ### 7.5 运维注意
 
 - **不要用外部 `sqlite3` 读运行中的 `gateway.db`**（WAL 并发 → `SQLITE_CORRUPT` code 11）。
   日常查询走后台/API；需要直连时先停网关让 SQLite 正常关库。
 - EasyBot 上限刻意保持紧（`EASYBOT_MEMORY_LIMIT`，缺省 512M，ADR-024）：放大只会让内存回归更晚暴露。
+- 自检：`docker exec orzmc-easybot easybot doctor`（配置/权限/`bots.yaml`/凭据/端口/ulimit）。
+- 存储 schema（≥0.0.48 为 v5）**只前向迁移**：升降级前先备份 `$DATA_ROOT/easybot`。
+
+### 7.6 从 EasyBot ≤0.0.47 升级（一次性迁移）
+
+0.0.48 起 bot 定义从 `adapters:` 段搬到 `bots.yaml`，**旧 `adapters:` 段会导致拒绝启动**：
+
+1. **停服并备份**（schema v4 → v5 只前向迁移，回滚要还原备份）：
+
+   ```bash
+   ./orzmc.sh -d <数据目录> stop
+   tar -C <数据目录> -czf easybot-data-$(date +%Y%m%d).tar.gz easybot
+   ```
+
+2. **删掉** `<数据目录>/easybot/data/gateway.local.yaml` 里的 `adapters:` 段（其余覆盖项保留）。
+3. **升级镜像**（§5.3）后 `./orzmc.sh -d <数据目录> up`：`init` 会按 `.env` 的 `QQBOT_APP_ID`
+   生成 `bots.yaml`（`qq` bot，`token: ${QQ_CLIENT_SECRET}`，App ID 已填）。
+4. **核对**：后台「Bots」页该 bot 显示已连接；`easybot doctor` 无错；实例日志
+   `[OrzMC] EasyBot WebSocket 认证成功`。
+5. 以前开过**微信**的，在「Bots」页新建 `platform: wechat` 的 bot 后扫码；旧 `adapters`
+   里的 `enabled: false` 之类不用迁移。
+
+> 单 bot 部署的 `bot_id` 仍是 `qq`，插件 `easybot.yml` 的会话 key / target（`qq:<chatId>`）
+> **不需要改**。若曾手工升过 0.0.48+ 且 `bots.yaml` 由上游自动生成（缺 `extra.app_id`），
+> 用 `easybot bots set qq --app-id <AppID>` 或「Bots」页补上。
 
 ---
 
@@ -847,7 +869,7 @@ $DATA_ROOT/                        # 全部配置与数据（随备份整体迁�
 │       ├── data/InstanceData/<uuid>/  # 面板创建的实例数据（cwd，含 world/plugins/...）
 │       └── logs/
 ├── easybot/
-│   └── data/                      # gateway.db 等网关数据
+│   └── data/                      # gateway.db / bots.yaml（bot 定义）/ gateway.local.yaml、secrets/、bots/
 └── eagler/                        # 任一前端开关为 true 才有（ADR-036）
     ├── proxy/                     # 旧位置（ADR-040 起代理数据迁到 mcsmanager/daemon/data/InstanceData/<uuid>/）
     ├── jars/                      # direct 模式：EaglerXPaper-<版本>.jar
