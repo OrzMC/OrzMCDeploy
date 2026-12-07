@@ -590,6 +590,35 @@ fi
 DATA_ROOT="$EB"
 
 # ===========================================================================
+section "EasyBot bots.yaml 权限修复（容器内 chown/chmod，ADR-044）"
+EB3="$TMP/eb3"; mkdir -p "$EB3/easybot/data"
+printf 'ENABLE_EASYBOT=true\n' > "$EB3/.env"
+printf 'version: 1\nbots: []\n' > "$EB3/easybot/data/bots.yaml"
+MODE=posix
+DATA_ROOT="$EB3"
+env_file() { printf '%s/.env' "$EB3"; }
+img="$(easybot_image)"
+case "$img" in
+    ghcr.io/easyindie/easybot@sha256:*) ok "easybot_image 解析出 digest 锁镜像: $img" ;;
+    *) fail "easybot_image 意外输出: [$img]" ;;
+esac
+DOCKER_CALLS=()
+easybot_fix_bots_perms >/dev/null 2>&1
+check "fix 用容器内 root 修属主/权限" "1" \
+    "$(printf '%s\n' ${DOCKER_CALLS[@]+"${DOCKER_CALLS[@]}"} | grep -c 'chown 10001:10001 /d/bots.yaml')"
+check "fix 显式以 root 跑（-u 0:0）" "1" \
+    "$(printf '%s\n' ${DOCKER_CALLS[@]+"${DOCKER_CALLS[@]}"} | grep -c -- '-u 0:0')"
+sed -i 's/^ENABLE_EASYBOT=.*/ENABLE_EASYBOT=false/' "$EB3/.env"
+DOCKER_CALLS=()
+easybot_fix_bots_perms >/dev/null 2>&1
+check "ENABLE_EASYBOT=false 时不跑容器修复" "0" "${#DOCKER_CALLS[@]}"
+printf 'ENABLE_EASYBOT=true\n' > "$EB3/.env"
+rm -f "$EB3/easybot/data/bots.yaml"
+DOCKER_CALLS=()
+easybot_fix_bots_perms >/dev/null 2>&1
+check "无 bots.yaml 时不跑容器修复" "0" "${#DOCKER_CALLS[@]}"
+
+# ===========================================================================
 echo ""
 echo "=============================================="
 echo "结果: $PASS 通过, $FAIL 失败"

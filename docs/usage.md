@@ -730,7 +730,8 @@ platforms:
 
 2. **删掉** `<数据目录>/easybot/data/gateway.local.yaml` 里的 `adapters:` 段（其余覆盖项保留）。
 3. **升级镜像**（§5.3）后 `./orzmc.sh -d <数据目录> up`：`init` 会按 `.env` 的 `QQBOT_APP_ID`
-   生成 `bots.yaml`（`qq` bot，`token: ${QQ_CLIENT_SECRET}`，App ID 已填）。
+   生成 `bots.yaml`（`qq` bot，`token: ${QQ_CLIENT_SECRET}`，App ID 已填）；`up` 随后会在
+   **容器内**把它改成 `0600` / 属主 `10001`（EasyBot 0.0.48+ 强校验，宿主侧改不动，ADR-045）。
 4. **核对**：后台「Bots」页该 bot 显示已连接；`easybot doctor` 无错；实例日志
    `[OrzMC] EasyBot WebSocket 认证成功`。
 5. 以前开过**微信**的，在「Bots」页新建 `platform: wechat` 的 bot 后扫码；旧 `adapters`
@@ -739,6 +740,11 @@ platforms:
 > 单 bot 部署的 `bot_id` 仍是 `qq`，插件 `easybot.yml` 的会话 key / target（`qq:<chatId>`）
 > **不需要改**。若曾手工升过 0.0.48+ 且 `bots.yaml` 由上游自动生成（缺 `extra.app_id`），
 > 用 `easybot bots set qq --app-id <AppID>` 或「Bots」页补上。
+>
+> **Windows/WSL 额外一步**：`$DATA_ROOT` 在 WSL 里是 9p 挂载，宿主 `chmod` 无效。先在
+> `/etc/wsl.conf` 写 `[automount] options="metadata,umask=0,fmask=0"` 并 `wsl --shutdown`
+> （会重启 dockerd 与容器），否则 `bots.yaml` 永远拿不到 0600，EasyBot 会以
+> `bots.yaml must not grant group or other permissions` 拒绝启动（详见附录 F）。
 
 ---
 
@@ -926,6 +932,7 @@ PaperMC 实例本身。下表按**同时在线**（不是注册数）：
 | 防火墙 | 用 `./orzmc.sh firewall apply`（弹 UAC），**不要手写规则**；`Any` 只允许出现在 `MC_PUBLIC_*` 生成的 `OrzMC-MC-Public-*` |
 | 端口验证 | Docker 发布端口在 WSL 网络栈里，Windows `netstat` 看不到监听属正常；用手机/另一台机器验证 |
 | 实例属主 | 一般无需 `chown`；报 `Permission denied` 时检查 Docker Desktop 文件共享白名单、`cwd` 是否存在 |
+| 权限位（9p） | `/mnt/<盘符>` 是 9p/drvfs 挂载，**宿主 `chmod` 静默无效**（文件恒 777）。需要 POSIX 权限位的功能（EasyBot ≥0.0.48 对 `bots.yaml` 的 0600 校验）必须先在 `/etc/wsl.conf` 写 `[automount] options="metadata,umask=0,fmask=0"` 再 `wsl --shutdown`；本仓库 `up` 会在**容器内**用 root 把 `bots.yaml` 改成 `10001:10001` / 0600（ADR-045） |
 | 引擎后端 | 缺省 Docker Desktop。**要拿回真实玩家源 IP** 就走 `DOCKER_BACKEND=wsl`（ADR-043）：要求 WSL 里 `dockerd` 监听 TCP `2375`、`networkingMode=mirrored`、`userland-proxy=false` |
 | `wsl` 后端 | `up`/`down` 仍在 **Windows 侧 Git Bash** 执行，脚本自动把 compose 交给 `wsl.exe` 跑（`WSL_DISTRO` 可指定发行版），并生成 `DATA_ROOT/.env.wsl`（`DATA_ROOT` 换成 `/mnt/<盘符>/...`，权限 600，含密钥勿提交）。验证源 IP：容器内看 Caddy 日志是否出现 `192.168.x.x` 而不是 `172.18.0.1` |
 

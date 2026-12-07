@@ -193,6 +193,29 @@ else
     done
 fi
 
+# ---------------------------------------------------------------- EasyBot
+section "EasyBot"
+eb_enabled="$(read_env_value ENABLE_EASYBOT || true)"
+[ -n "${eb_enabled:-}" ] || eb_enabled="true"
+if [ "$eb_enabled" = "false" ]; then
+    ok "ENABLE_EASYBOT=false（跳过 EasyBot 检查）"
+elif [ ! -f "$(easybot_data_dir)/bots.yaml" ]; then
+    warn "缺少 bots.yaml（0.0.48 起 bot 定义只认它）：./orzmc.sh -d <数据目录> up 会按 .env 生成"
+elif ! dkr ps --format '{{.Names}}' 2>/dev/null | tr -d '\r' | grep -qx 'orzmc-easybot'; then
+    warn "orzmc-easybot 未运行，跳过 bots.yaml 权限实测（先 up）"
+else
+    # 容器内实测：mode 必须 600、属主 10001、且该用户能读（三者缺一 EasyBot 就起不来/读不到）
+    state="$(easybot_bots_perm_state)"
+    case "$state" in
+        "600 10001 readable")
+            ok "bots.yaml 600 / uid 10001 / 可读（容器内实测）" ;;
+        *)
+            bad "bots.yaml 权限不对（容器内实测: ${state:-未知}），EasyBot 会拒绝启动或读不到。
+       修: ./orzmc.sh -d <数据目录> up（会在容器内 chown 10001/chmod 600）
+       Windows/WSL: 需 /etc/wsl.conf 里 [automount] options=\"metadata,umask=0,fmask=0\" 后 wsl --shutdown" ;;
+    esac
+fi
+
 # ---------------------------------------------------------------- 工具链
 section "工具链"
 if [ -n "${JAVA_HOME:-}" ]; then
