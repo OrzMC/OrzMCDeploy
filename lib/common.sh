@@ -562,11 +562,15 @@ ensure_env_file() {
     info "已生成 env: $file"
 }
 
+# EasyBot 数据目录（EASYBOT_HOME）：容器 /var/lib/easybot = $DATA_ROOT/easybot/data。
+# bots.yaml / gateway.local.yaml / gateway.db / secrets / bots 都在这里。
+easybot_data_dir() { printf '%s\n' "${DATA_ROOT}/easybot/data"; }
+
 # EasyBot 本地覆盖（gateway.local.yaml）：由模板生成，绝不覆盖已有文件。
-# EasyBot 从 EASYBOT_HOME（容器 /var/lib/easybot = $DATA_ROOT/easybot/data）解析。
-# 模板刻意**不写** adapters 覆盖：微信缺省不启用（opt-in），要接入才写 `enabled: true`。
+# 只放网关级覆盖；bot 定义自 0.0.48 起只认 bots.yaml（ADR-044）。
 ensure_easybot_local_config() {
-    local target="$DATA_ROOT/easybot/data/gateway.local.yaml"
+    local target
+    target="$(easybot_data_dir)/gateway.local.yaml"
     if [ -f "$target" ]; then
         info "gateway.local.yaml 已存在: ${target}"
         return 0
@@ -574,6 +578,76 @@ ensure_easybot_local_config() {
     mkdir -p "$(dirname "$target")"
     cp "$TEMPLATES_DIR/gateway.local.yaml" "$target"
     info "已生成 gateway.local.yaml: ${target}"
+}
+
+# EasyBot bot 定义（bots.yaml）：由模板生成，绝不覆盖已有文件（ADR-044）。
+# 为什么仓库代生成而不交给上游「首启自动成型」：上游只写 `token: ${VAR}`，不写
+# `extra.app_id`，而 QQ / 飞书缺 App ID 就登不上（0.0.48 起也不再按凭据 env 自动启用）。
+# 没配 QQ 凭据时不生成：留给上游首启生成空文件 + 管理后台「Bots」页添加。
+ensure_easybot_bots_file() {
+    local target app_id
+    target="$(easybot_data_dir)/bots.yaml"
+    if [ -f "$target" ]; then
+        info "bots.yaml 已存在: ${target}（不覆盖；用管理后台「Bots」页增删改）"
+        return 0
+    fi
+    app_id="$(read_env_value QQBOT_APP_ID)"
+    if [ -z "$app_id" ]; then
+        info "未配置 QQBOT_APP_ID：跳过 bots.yaml 生成（用管理后台「Bots」页添加 bot）"
+        return 0
+    fi
+    [ -f "$TEMPLATES_DIR/bots.yaml" ] || die "模板不存在: ${TEMPLATES_DIR}/bots.yaml"
+    mkdir -p "$(dirname "$target")"
+    sed "s#__QQBOT_APP_ID__#${app_id}#" "$TEMPLATES_DIR/bots.yaml" > "$target"
+    chmod 600 "$target"   # 与上游托管文件一致（内容不含密钥，但保持权限收紧）
+    info "已生成 bots.yaml: ${target}（qq bot，app_id=${app_id}）"
+}
+
+# 定位含顶层 `adapters:` 的 EasyBot 配置文件。0.0.48 起该类配置会让 EasyBot 拒绝启动。
+easybot_legacy_adapters_file() {
+    local dir f
+    dir="$(easybot_data_dir)"
+    for f in "${dir}/gateway.yaml" "${dir}/gateway.local.yaml"; do
+        [ -f "$f" ] || continue
+        if grep -Eq '^[[:space:]]*adapters:[[:space:]]*(#.*)?$' "$f"; then
+            printf '%s\n' "$f"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 门禁：EasyBot >=0.0.48 遇到 `adapters:` 段会**拒绝启动**（RFC-0002 D1）——
+# 与其让容器反复重启，不如在 init/up/validate 就拦下并给出迁移动作（ADR-044）。
+check_easybot_config() {
+    local enabled f
+    enabled="$(read_env_value ENABLE_EASYBOT)"
+    [ -n "$enabled" ] || enabled="true"
+    [ "$enabled" = "false" ] && return 0   # 不跑 easybot 时与该段无关
+    if f="$(easybot_legacy_adapters_file)"; then
+        die "EasyBot >=0.0.48 会在 gateway*.yaml 出现 adapters: 段时拒绝启动（bot 只认 bots.yaml）。
+  文件: ${f}
+  处理: 1) 先备份：tar -C ${DATA_ROOT} -czf easybot-data-\$(date +%Y%m%d).tar.gz easybot
+        2) 删掉该 adapters: 段（其余覆盖项保留）
+        3) 需要的平台改成 bots.yaml / 管理后台「Bots」页里的 bot：
+           QQ 用 init 生成的 qq bot（缺 App ID 时：easybot bots set qq --app-id <AppID>）；
+           个人微信在「Bots」页新建 platform: wechat 的 bot 后扫码
+        4) ./orzmc.sh -d ${DATA_ROOT} up"
+    fi
+}
+
+# 提示：上游「首启自动成型」写出的 bots.yaml 没有 extra.app_id（飞书/QQ 必填），
+# 存量机器（例如曾手工升到 0.0.48+）会表现为「适配器连不上」而不是启动失败。
+warn_easybot_missing_app_id() {
+    local f
+    f="$(easybot_data_dir)/bots.yaml"
+    [ -f "$f" ] || return 0
+    grep -Eq 'platform:[[:space:]]*"?qq"?[[:space:]]*$' "$f" || return 0
+    grep -q 'app_id' "$f" && return 0
+    warn "bots.yaml 里的 qq bot 缺少 extra.app_id → QQ 适配器无法连接。
+  修法: docker exec orzmc-easybot easybot bots set qq --app-id <QQBOT_APP_ID 的值>
+        或在管理后台「Bots」页编辑该 bot 填 App ID。
+  文件: ${f}"
 }
 
 # 站点增量 override 引导（issue #11）：生成 $DATA_ROOT/compose.site.yaml（绝不覆盖

@@ -26,16 +26,49 @@
   - 其余：实例列表第 N 页搜索结果为空、配置路径前缀时 SSO 跳转离开面板、手机端独立背景图。
   - 镜像默认 `CMD`（`node app.js --max-old-space-size=8192`）**未变**，本仓库的降堆覆盖
     （`DAEMON_NODE_HEAP_MB`，缺省 384）继续有效，无需改 `command`。
-- **EasyBot 本次不升级**：仓库仍锁 `0.0.47`。上游 0.0.48–0.0.50 含破坏性变更
-  （`adapters:` 段改为 `bots.yaml` 且写了会拒绝启动、`GET /api/v1/adapters` 移除、
-  存储 schema v5 只前向迁移），**等 0.0.51 发布后作为一次带迁移的发版单独处理**。
+- **EasyBot 0.0.47 → 0.0.51**（`ghcr.io/easyindie/easybot`，digest 锁定）：跨 4 个版本，
+  中间两处**破坏性变更**，所以本次不只是换 digest，还跟着改了引导文件与前置门禁（ADR-044）。
+  - **0.0.48（BREAKING）**：bot 定义从 `adapters:` 段搬到 `{配置目录}/bots.yaml`（唯一真值）；
+    `gateway.yaml`/`gateway.local.yaml` 里出现 `adapters:` 段会**拒绝启动**。取消「设了凭据
+    环境变量就自动启用适配器」（改为首启一次性生成 `bots.yaml`）；存储 schema v4 → **v5**
+    （`bot_id`，只前向迁移）。目标授权按 `bot_id` 粒度（单 bot 部署 `bot_id == platform`，
+    会话 key / target 零迁移）。
+  - **0.0.49（BREAKING）**：`GET /api/v1/adapters` 移除 → 用 `/api/v1/bots`；
+    `/adapters/types` → `/bots/platforms`（**OrzMC 插件不受影响**：它只用
+    `/api/v1/messages/send` 与 `/batch-send` + WebSocket 事件流）。
+    管理后台 Adapters 页并入 Bots 页，微信扫码登录搬到页面上。
+  - **0.0.50**：安全收敛——`/openapi.json` 默认 401、`/swagger` 改说明页、
+    `/health` 与 `/api/v1/live` 默认不返回版本号/uptime；CSP 去掉 `unsafe-inline` 改 nonce。
+  - **0.0.51**：Target 拼接/剪贴板/日志脱敏各自收敛为唯一实现（局域网 HTTP 下复制按钮可用），
+    修复 reqwest 错误带完整 URL 导致**适配器 token 落日志**的问题。
+- **`init` 代生成 `bots.yaml` + 前置门禁**（ADR-044）：上游「首启自动成型」只写
+  `token: ${VAR}`，不写 `extra.app_id`，而 QQ / 飞书缺 App ID 连不上。因此：
+  - `init` 新增 `ensure_easybot_bots_file`：按 `templates/bots.yaml` 生成
+    `$DATA_ROOT/easybot/data/bots.yaml`（`id`/`platform` 均为 `qq`、`token: ${QQ_CLIENT_SECRET}`、
+    `extra.app_id` 取 `.env` 的 `QQBOT_APP_ID`），**绝不覆盖已有文件**；没配 QQ 凭据时不生成。
+  - `init` / `up` / `validate` 新增 `check_easybot_config`：`gateway*.yaml` 里出现顶层
+    `adapters:` 段就报错退出并给出迁移步骤（`ENABLE_EASYBOT=false` 时跳过），不让用户面对
+    「容器反复重启」。
+  - `warn_easybot_missing_app_id`：已存在的 `bots.yaml` 里 qq bot 缺 `app_id` 时告警
+    （覆盖曾手工升到 0.0.48+ 、文件由上游自动生成的机器）。
+  - `templates/gateway.local.yaml` 只留网关级覆盖；微信仍 opt-in，但改为在「Bots」页新建
+    `platform: wechat` 的 bot 后扫码。
 
-### 升级须知
+### 升级须知（需要手动处理）
 
-1. **重建容器**：digest 变了，需 `./orzmc.sh -d <数据目录> stop && ./orzmc.sh -d <数据目录> up`
-   （web 与 daemon 一起重建；只升一侧会与上游「两侧同步」的前提不符）。
-2. 数据与备份无需迁移：`$DATA_ROOT` 布局不变，面板/实例数据原样沿用。
-3. EasyBot 容器不受影响（digest 未变，`up` 不会重建它）。
+1. **先备份 EasyBot 数据**：存储 schema 升到 v5 且**只前向迁移**，回滚要还原备份。
+   `./orzmc.sh -d <数据目录> stop && tar -C <数据目录> -czf easybot-data-$(date +%Y%m%d).tar.gz easybot`
+2. **删掉 `$DATA_ROOT/easybot/data/gateway.local.yaml` 里的 `adapters:` 段**（其余覆盖项保留）。
+   带着这段启动会被 EasyBot 拒绝；`validate` / `init` / `up` 也会直接报错并给出该动作。
+   以前用微信的，改为「Bots」页新建 `platform: wechat` 的 bot 后扫码（`enabled: false` 不用迁移）。
+3. **重建容器**：`./orzmc.sh -d <数据目录> stop && ./orzmc.sh -d <数据目录> up`
+   （web + daemon + easybot 一起重建；MCSManager 要求面板与守护进程同步升）。
+4. **核对 QQ 在线**：`init` 已按 `QQBOT_APP_ID` 生成 `bots.yaml`；后台「Bots」页该 bot 应显示
+   已连接，`docker exec orzmc-easybot easybot doctor` 无错，实例日志出现
+   `[OrzMC] EasyBot WebSocket 认证成功`。若 `bots.yaml` 是之前手工升级留下的（缺 `extra.app_id`），
+   用 `easybot bots set qq --app-id <AppID>` 或 「Bots」 页补上，脚本会告警提醒。
+5. 插件 `easybot.yml` **不用改**：单 bot 的会话 key / target 仍是 `qq:<chatId>`。
+6. 健康检查 `curl .../api/v1/live` 仍返回 200（0.0.50 起只是不再返回版本号/uptime）。
 
 ## [0.7.6] - 2026-11-25
 

@@ -125,6 +125,9 @@ MCS_DAEMON_PORT=24444
 # MC_PUBLIC_UDP=19132,19133,19134,19135,24454
 
 # ---- QQ 开放平台凭据（EasyBot QQ 适配器用；无真实账号可留占位）----
+# 注：EasyBot ≥0.0.48 起 bot 定义只在 $DATA_ROOT/easybot/data/bots.yaml（init 按这里的
+# QQBOT_APP_ID 生成，ADR-044），只设环境变量不会自动启用；换 App ID 要同步改 bots.yaml
+# 或后台「Bots」页（`easybot bots set qq --app-id <新值>`）。
 QQBOT_APP_ID=lan_app_id
 QQBOT_CLIENT_SECRET=lan_client_secret
 

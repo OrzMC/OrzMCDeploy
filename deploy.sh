@@ -69,6 +69,9 @@ cmd_init() {
     ensure_env_file
     ensure_data_dirs
     ensure_easybot_local_config
+    ensure_easybot_bots_file
+    check_easybot_config
+    warn_easybot_missing_app_id
     ensure_site_override
     warn_legacy_data_plane
     # 前端拓扑（可选，ADR-036）：只建目录，下载/生成放到 up（init 保持离线可用）
@@ -126,6 +129,8 @@ cmd_status() {
 
 cmd_validate() {
     assert_data_root_matches
+    check_easybot_config
+    warn_easybot_missing_app_id
     validate_required_env
     validate_topology
     eagler_runtime_check

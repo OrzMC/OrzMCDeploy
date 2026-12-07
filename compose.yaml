@@ -98,13 +98,15 @@ services:
 
   easybot:
     # 可选服务：ENABLE_EASYBOT=true 时由 compose_cmd 追加 --profile easybot。
+    # 0.0.48 起 bot 定义只在 ${DATA_ROOT}/easybot/data/bots.yaml（init 生成）里，
+    # gateway*.yaml 出现 `adapters:` 段会拒绝启动（ADR-044；init/up/validate 会提前拦截）。
     # 上限刻意保持紧（ADR-024）：放大只会让未来的内存回归更晚暴露。
     profiles: ["easybot"]
     deploy:
       resources:
         limits:
           memory: "${EASYBOT_MEMORY_LIMIT:-512M}"
-    image: ghcr.io/easyindie/easybot@sha256:1369a5f028bb790f646b9afa7021aeb1c0451903fbd5b345f379fc1eb0e5b164
+    image: ghcr.io/easyindie/easybot@sha256:2894d24b483ccb223a1a9ffb49a41c19c7b284e3911a0930e497d29a1e8e5b0b
     container_name: orzmc-easybot
     restart: unless-stopped
     environment:
