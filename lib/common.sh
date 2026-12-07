@@ -650,6 +650,57 @@ warn_easybot_missing_app_id() {
   文件: ${f}"
 }
 
+# EasyBot 镜像引用（compose.yaml 里 digest 锁定的那一行；权限修复/体检复用同一镜像）
+easybot_image() {
+    awk '/^  easybot:/{e=1; next}
+         e && /^  [a-zA-Z]/{e=0}
+         e && /image:/{sub(/^.*image:[[:space:]]*/,""); gsub(/[[:space:]]/,""); print; exit}' "$COMPOSE_FILE"
+}
+
+# bots.yaml 必须「0600 且属主 = 容器内 easybot（uid 10001）」。宿主侧两个平台都做不到：
+#   - Windows/WSL：9p/drvfs 挂载下宿主 chmod 静默无效（未开 metadata 时恒 777）；
+#   - Linux：非 root 跑 init 无权 chown 到 10001，chmod 600 后容器反而读不到。
+# 所以统一在**容器内以 root** 修（幂等、up 每次跑）：chown 10001:10001 + chmod 600，
+# secrets/ 目录 700。镜像由 compose 锁定，up 本就会拉取。
+easybot_fix_bots_perms() {
+    local enabled f img src
+    enabled="$(read_env_value ENABLE_EASYBOT)"
+    [ -n "$enabled" ] || enabled="true"
+    [ "$enabled" = "false" ] && return 0
+    f="$(easybot_data_dir)/bots.yaml"
+    [ -f "$f" ] || return 0
+    img="$(easybot_image)"
+    if [ -z "$img" ]; then
+        warn "未能从 compose.yaml 解析 easybot 镜像，跳过 bots.yaml 权限修复"
+        return 0
+    fi
+    src="$(easybot_data_dir)"
+    is_wsl_backend && src="$(wsl_path "$src")"
+    if dkr run --rm -u 0:0 --entrypoint sh \
+            -v "${src}:/d" "$img" \
+            -c 'chown 10001:10001 /d/bots.yaml && chmod 600 /d/bots.yaml; \
+                if [ -d /d/secrets ]; then chown 10001:10001 /d/secrets && chmod 700 /d/secrets; fi' \
+            >/dev/null 2>&1; then
+        return 0
+    fi
+    warn "bots.yaml 权限修复失败（容器内 chown/chmod 未成功），EasyBot 可能因 0600 校验或读不到而起不来。
+  Windows/WSL：需在 /etc/wsl.conf 里启用 [automount] options=\"metadata,umask=0,fmask=0\" 后 wsl --shutdown
+  排障：docker run --rm -u 0:0 -v \"${src}:/d\" --entrypoint sh ${img} -c 'ls -l /d/bots.yaml'"
+}
+
+# 体检用：容器内实测 bots.yaml 的 mode/属主 + 「easybot 用户（10001）能否读」。
+# 输出形如 "600 10001 readable"；容器未起/文件缺失时输出空串。
+easybot_bots_perm_state() {
+    local out
+    out="$(dkr exec orzmc-easybot sh -c 'stat -c "%a %u" /var/lib/easybot/bots.yaml 2>/dev/null' 2>/dev/null | tr -d '\r')"
+    [ -n "$out" ] || return 0
+    if dkr exec -u 10001:10001 orzmc-easybot test -r /var/lib/easybot/bots.yaml >/dev/null 2>&1; then
+        printf '%s readable\n' "$out"
+    else
+        printf '%s unreadable\n' "$out"
+    fi
+}
+
 # 站点增量 override 引导（issue #11）：生成 $DATA_ROOT/compose.site.yaml（绝不覆盖
 # 已有文件）。该文件是官方提供的「站点增量挂载点」，与包内 compose.yaml 解耦（升级/换包
 # 不丢），compose_cmd 检测到即自动 -f 追加；站点特有增量（飞书凭据、额外 env/挂载）写这里。

@@ -149,7 +149,7 @@ tests/eaglercraft_probe.py Eaglercraft 握手探针（手工验收用，不进 C
 ```bash
 for f in *.sh lib/*.sh tests/*.sh; do bash -n "$f"; done
 shellcheck -x --shell=bash *.sh lib/*.sh tests/*.sh
-bash tests/windows_ci.sh      # Windows 分支逻辑 + env 读取语义 + 前端拓扑 4 象限 + 多后端 + 基岩端口 + EasyBot bots.yaml/adapters 门禁（123 项）
+bash tests/windows_ci.sh      # Windows 分支逻辑 + env 读取语义 + 前端拓扑 4 象限 + 多后端 + 基岩端口 + EasyBot bots.yaml/adapters 门禁/权限修复（128 项）
 bash tests/docs_check.sh      # 文档链接/锚点
 python3 -m py_compile tests/eaglercraft_probe.py   # Eaglercraft 握手探针语法（手工工具）
 ./orzmc.sh -d /tmp/orzmc-test init && ./orzmc.sh -d /tmp/orzmc-test validate
@@ -191,6 +191,11 @@ T1–T5 与三端共存（T6）已在测试服实测通过（四象限 + 插件�
   用户时仍会写盘失败（Operation not permitted / AccessDenied）。生产 macOS 将实例目录
   属主改为宿主用户（`sudo chown -R <宿主用户>:staff <instance-dir>`）；Linux 生产无此问题，
   保持 `1000:1000`。
+- **Windows/WSL 的 `/mnt/e` 是 9p 挂载，宿主 `chmod` 静默无效**（文件恒 777）：需要 POSIX
+  权限位的功能（如 EasyBot ≥0.0.48 对 `bots.yaml` 的 0600 校验）必须先在 `/etc/wsl.conf`
+  开 `[automount] options="metadata,umask=0,fmask=0"` 再 `wsl --shutdown`。本仓库的
+  `easybot_fix_bots_perms` 在 `up` 里用**容器内 root** 改属主（`10001:10001`）+ 0600，
+  因为宿主侧在 Windows 改不动、Linux 非 root 也无权 chown（ADR-045）。`doctor` 会实测并报告。
 
 ## 文档写作约定（改文档前必读）
 

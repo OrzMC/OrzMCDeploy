@@ -93,6 +93,9 @@ cmd_init() {
 
 cmd_up() {
     cmd_init
+    # bots.yaml 必须 0600 + 属主 uid 10001（EasyBot 0.0.48+ 强校验）：宿主侧 chmod/chown
+    # 在 Windows(9p) 无效、Linux 非 root 也无权 chown，因此 up 时用容器内 root 修（ADR-044）。
+    easybot_fix_bots_perms
     eagler_prepare
     compose_cmd up -d
     # EaglerXServer 首次启动才生成 listeners.toml：随后修正为面向反代的配置，

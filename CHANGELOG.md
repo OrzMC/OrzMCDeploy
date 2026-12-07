@@ -11,6 +11,34 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.7.8] - 2026-12-07
+
+### Fixed
+
+- **EasyBot ≥0.0.48 在 Windows/WSL（以及 Linux 非 root）部署上起不来**：EasyBot 强校验
+  `bots.yaml` **必须 0600**，而 `$DATA_ROOT` 在 Windows 上是 9p/drvfs 挂载，宿主 `chmod`
+  **静默无效**（文件恒 777）→ 报 `bots.yaml must not grant group or other permissions`；
+  开了 WSL `metadata` 后 chmod 生效了，但属主是宿主 root → 容器内 `easybot`（uid 10001）
+  反又读不到（`Permission denied`）；Linux 用普通用户跑 `init` 也无法 chown 到 10001。
+  - 新增 `easybot_fix_bots_perms`：`up` 时用**容器内 root** 幂等修正
+    `chown 10001:10001` + `chmod 600`（`secrets/` 目录 700），镜像取自 compose 的 digest 锁定行（ADR-045）。
+  - `doctor` 新增 EasyBot 段：容器内实测 `bots.yaml` 的 mode/属主 + uid 10001 能否读，
+    不满足时给出可执行修法（Windows 额外提示开 WSL metadata）。
+- `docs/usage.md` §7.6 / 附录 F、`AGENTS.md`、`docs/architecture.md`（ADR-045）同步记录该限制。
+
+### 升级须知（需要手动处理）
+
+1. **Windows/WSL 部署必须先开 WSL metadata**（否则 `chmod` 永远不生效）：
+   ```ini
+   # /etc/wsl.conf
+   [automount]
+   options = "metadata,umask=0,fmask=0"
+   ```
+   然后 `wsl --shutdown`（会重启 dockerd 与全部容器），再 `./orzmc.sh -d <数据目录> up`。
+   `umask=0,fmask=0` 保持现有 777 默认语义，不会让其它容器失去写权限。
+2. **其它平台**：直接 `up` 即自动修好，不需手动 `chmod`/`chown`。
+3. 数据无需迁移；`bots.yaml` 内容不变（只改权限/属主）。
+
 ## [0.7.7] - 2026-12-07
 
 ### Changed

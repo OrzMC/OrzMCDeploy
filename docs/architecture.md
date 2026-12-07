@@ -792,6 +792,34 @@ WSL 原生 dockerd（`networkingMode=mirrored` + `userland-proxy=false`）走内
 **影响**：`$DATA_ROOT` 新增一个由 init 引导的文件（`easybot/data/bots.yaml`，不含密钥，
 权限 600）；升级路径见 `docs/usage.md` §7.6；旧 `adapters:` 覆盖的机器必须删掉该段才能启动。
 
+### ADR-045：`bots.yaml` 的属主/权限在**容器内**修（Windows 9p 与 Linux 非 root 都改不动）（2026-12-07）
+
+**背景**：ADR-044 让 `init` 生成 `bots.yaml` 并 `chmod 600`，但首次在 Windows/WSL 生产环境
+上升 0.0.51 时直接翻车：
+
+1. `$DATA_ROOT` 在 WSL 里是 9p/drvfs 挂载，**宿主 `chmod` 静默无效**（`/mnt/e` 上文件恒 777，
+   chmod 后 `stat` 仍是 777）→ EasyBot 报 `bots.yaml must not grant group or other permissions`；
+2. 开启 WSL `metadata` 后 chmod 生效，但文件属主是宿主 root → 容器内 `easybot`（uid 10001）
+   读不到，报 `Permission denied`；Linux 上用普通用户跑 `init` 同样无权 `chown` 到 10001。
+
+即「写文件的宿主身份」与「读文件的容器身份」天然不等，而 EasyBot 要求二者对齐（0600）。
+
+**决策**：新增 `easybot_fix_bots_perms`，在 `up`（`cmd_init` 之后、compose up 之前）用
+**容器内 root** 幂等修复：
+
+```bash
+docker run --rm -u 0:0 --entrypoint sh -v <DATA_ROOT>/easybot/data:/d <easybot 镜像> \
+  -c 'chown 10001:10001 /d/bots.yaml && chmod 600 /d/bots.yaml; [ -d /d/secrets ] && chown 10001:10001 /d/secrets && chmod 700 /d/secrets'
+```
+
+镜像取自 `compose.yaml` 的 digest 锁定行（`easybot_image`），WSL 后端用 `wsl_path` 转挂载源。
+同日扩展 `doctor` 的 EasyBot 段：容器内实测 mode/属主 + uid 10001 可读，不符合时给出
+可执行修法（Windows 额外提示开 `[automount] metadata,umask=0,fmask=0` 并 `wsl --shutdown`）。
+
+**影响**：`up` 多一次秒级 `docker run`（镜像本来就要拉）；`init` 的宿主 `chmod` 保留但不再
+是唯一保险。**Windows/WSL 部署需一次性开启 WSL metadata**（`umask=0,fmask=0` 保持现有 777
+默认语义，不会因开 metadata 而让其它容器失去写权限），否则 chmod 永远不生效。
+
 ### 已归档 ADR 索引（正文见 git 历史）
 
 下列决策已废止或被取代，仅留索引避免后来者重复踩坑：
