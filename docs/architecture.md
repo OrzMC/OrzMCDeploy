@@ -820,6 +820,30 @@ docker run --rm -u 0:0 --entrypoint sh -v <DATA_ROOT>/easybot/data:/d <easybot �
 是唯一保险。**Windows/WSL 部署需一次性开启 WSL metadata**（`umask=0,fmask=0` 保持现有 777
 默认语义，不会因开 metadata 而让其它容器失去写权限），否则 chmod 永远不生效。
 
+### ADR-046：webmc 升 0.2.0（直播推流 + 日志落盘/轮换），默认仍关闭（2026-12-09）
+
+**背景**：`webmc` 0.2.0 给 `/play` 加了直播推流（浏览器 WebCodecs 硬编 + 服务端纯 RTMP 字节泵，
+不转码、镜像里没有 ffmpeg），同时引入两处对部署侧**必须**处理的变化：
+
+1. 应用开始写**文件日志**（默认 `logs`，按天 + 10MB 轮换、14 天、总量 100MB 硬顶）→
+   容器内默认路径不可写会丢现场，需落在卷上；
+2. docker 自己的 `json-file` stdout 日志**默认无上限**，7×24 运行会把盘吃满。
+
+**决策**：
+
+1. 包内默认镜像升 `0.2.0`（仍用 tag 而非 digest：webmc 是自有镜像，回滚就是改 tag；
+   digest 写在 `docs/webmc.md` §6 供需要锁定的部署用）；
+2. `compose.yaml` 的 webmc 服务显式限制 docker 日志（`json-file` + `max-size=10m` + `max-file=3`），
+   并把 `WEBMC_LOG_DIR` 默认设为 `/data/logs`（已在 `${DATA_ROOT}/webmc:/data` 卷内 → 宿主机
+   `$DATA_ROOT/webmc/logs`）；
+3. 直播**默认关闭**：只有设了 `WEBMC_STREAM_TOKEN`（或复用 `WEBMC_ACCESS_TOKEN`）才注册
+   `/live/*` 路由与入口，留空与 0.1.x 行为完全一致；相关可选变量 `WEBMC_LIVE_ENABLED` /
+   `WEBMC_LIVE_PROVIDERS` / `WEBMC_STREAM_ALLOWED_HOSTS` 一并透传。
+
+**影响**：`WEBMC_IMAGE` 默认值变了（新装即 0.2.0）；升级只需改 `.env` 的 `WEBMC_IMAGE` 后 `up`
+（仅重建 `orzmc-webmc`），无数据/客户端目录变更、无破坏性配置变更，回滚把 `WEBMC_IMAGE` 改回
+`0.1.3` 即可。直播默认关闭，**想让玩家用必须先配令牌**，且入口仍只在反代（18092 仍只绑回环）。
+
 ### 已归档 ADR 索引（正文见 git 历史）
 
 下列决策已废止或被取代，仅留索引避免后来者重复踩坑：

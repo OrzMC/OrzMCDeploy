@@ -11,6 +11,31 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.8.0] - 2026-12-09
+
+### Changed
+
+- **webmc 镜像默认升 `0.1.3` → `0.2.0`**（`ghcr.io/orzmc/orzmc-webmc:0.2.0`，
+  digest `sha256:61ca18da…`）：新增 `/play` 直播推流（B 站 / YouTube / X），
+  浏览器 WebCodecs 硬编 + 服务端纯 RTMP 字节泵，**不转码、镜像里没有 ffmpeg**。
+  同步位置：`compose.yaml`、`templates/env`、`docs/webmc.md` §1/§6、`docs/usage.md` §4.3 变量表。
+- **webmc 日志落盘 + 两套轮换**（ADR-046）：应用文件日志走 `WEBMC_LOG_DIR`（新增，默认
+  `/data/logs` → 宿主机 `$DATA_ROOT/webmc/logs`，自带 10MB/14 天/总量 100MB 轮换）；
+  `compose.yaml` 给 webmc 显式加 docker 日志上限（`json-file` + `max-size=10m` + `max-file=3`），
+  避免 stdout 那份无上限把盘吃满。
+- 新增可选变量 `WEBMC_STREAM_TOKEN` / `WEBMC_LIVE_ENABLED` / `WEBMC_LIVE_PROVIDERS` /
+  `WEBMC_STREAM_ALLOWED_HOSTS` / `WEBMC_LOG_DIR`（`templates/env` 带注释，`.env` 缺省不留值）。
+
+### 升级须知
+
+- **直播默认关闭**：不配 `WEBMC_STREAM_TOKEN`（或 `WEBMC_ACCESS_TOKEN`）时 `/live/*` 路由不注册、
+  `/play` 上不出现「直播」入口，行为与 0.1.x 完全一致；想启用再配令牌。
+- 升级只改 `.env` 的 `WEBMC_IMAGE`（建议钉 `sha256:61ca18da7f7c2966e184129e03d46f6d3fdbc0eab2af6878a89cf4576645bc10`）
+  后 `./orzmc.sh -d <数据目录> up`，**只会重建 `orzmc-webmc`**；无数据/客户端目录变更。
+- 回滚：把 `WEBMC_IMAGE` 改回 `0.1.3`（`sha256:4db81dd6…`）再 `up`。0.2.0 没有破坏性配置变更。
+- 旧包（≤0.7.9）的 `compose.yaml` **不会**透传直播相关变量、也没有 docker 日志上限：
+  要在生产启用直播或让日志轮换，需先换到本版运行时文件。
+
 ## [0.7.9] - 2026-12-07
 
 ### Fixed
