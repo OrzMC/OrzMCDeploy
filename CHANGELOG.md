@@ -11,6 +11,20 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.8.1] - 2026-12-09
+
+### Fixed
+
+- **文档/注释修正：webmc 0.2.0 内置直播平台只有 B 站 / YouTube**（X 是 `webmc` 0.2.0 **之后**的提交，尚未发布）。
+  上一版把 X 写进了「0.2.0 支持的平台」：`CHANGELOG.md`、`docs/webmc.md` §6 / §6.1、`templates/env`
+  的 `WEBMC_LIVE_PROVIDERS` 示例均改为 `bilibili,youtube`。`WEBMC_STREAM_ALLOWED_HOSTS` 的缺省值
+  也确实只有 B 站 + YouTube（`webmc` v0.2.0 源码 `LiveRelayConfig.DEFAULT_ALLOWED_HOSTS`）。
+
+### 升级须知
+
+- **运行时无任何变化**：`compose.yaml` / 脚本 / 模板**行为**与 0.8.0 完全一致（`templates/env` 只改了注释文字）。
+  已装 0.8.0 的可直接跳过本版；从 0.7.x 及更早升级的，照 0.8.0 段的升级须知做（直播默认关闭、回滚改回 `0.1.3`）。
+
 ## [0.8.0] - 2026-12-09
 
 ### Changed
