@@ -100,7 +100,7 @@ WEBMC_BIND_ADDR=127.0.0.1
 # WEBMC_STREAM_TOKEN=
 # 显式开关：留空 = auto（有令牌才开）/ 1 = 强制开（仍需令牌）/ 0 = 强制关
 # WEBMC_LIVE_ENABLED=
-# 只开某些平台：bilibili,youtube,x（留空 = 全部）
+# 只开某些平台：bilibili,youtube（留空 = 全部内置平台）
 # WEBMC_LIVE_PROVIDERS=
 # 推流目标白名单（防 SSRF，逗号分隔，支持 *.example.com；留空 = B 站 + YouTube + X）
 # WEBMC_STREAM_ALLOWED_HOSTS=

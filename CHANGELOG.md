@@ -16,7 +16,7 @@
 ### Changed
 
 - **webmc 镜像默认升 `0.1.3` → `0.2.0`**（`ghcr.io/orzmc/orzmc-webmc:0.2.0`，
-  digest `sha256:61ca18da…`）：新增 `/play` 直播推流（B 站 / YouTube / X），
+  digest `sha256:61ca18da…`）：新增 `/play` 直播推流（B 站 / YouTube；X 等平台在 0.2.0 之后的版本里），
   浏览器 WebCodecs 硬编 + 服务端纯 RTMP 字节泵，**不转码、镜像里没有 ffmpeg**。
   同步位置：`compose.yaml`、`templates/env`、`docs/webmc.md` §1/§6、`docs/usage.md` §4.3 变量表。
 - **webmc 日志落盘 + 两套轮换**（ADR-046）：应用文件日志走 `WEBMC_LOG_DIR`（新增，默认
