@@ -139,7 +139,7 @@ web_client_fallback_url = "https://webclient.example.com/play?version={version}&
 
 ### 6.1 直播推流（0.2.0+，默认关闭）
 
-`/play` 工具栏的「直播」按钮把画面推到 B 站 / YouTube / X：编码全在浏览器（WebCodecs），
+`/play` 工具栏的「直播」按钮把画面推到 B 站 / YouTube（0.2.0 内置两个平台）：编码全在浏览器（WebCodecs），
 服务端只做 RTMP(S) 字节泵，**不转码、镜像里没有 ffmpeg**。
 
 ```bash
@@ -153,7 +153,7 @@ WEBMC_STREAM_TOKEN=<自定义令牌>
 | `WEBMC_STREAM_TOKEN` | 空（= 关闭） | 推流控制令牌；留空时回退 `WEBMC_ACCESS_TOKEN` |
 | `WEBMC_LIVE_ENABLED` | 空（= `auto`） | `0` 强制关、`1` 强制开（仍需令牌） |
 | `WEBMC_LIVE_PROVIDERS` | 空（= 全部） | 只开某些平台，如 `bilibili,youtube` |
-| `WEBMC_STREAM_ALLOWED_HOSTS` | B 站 + YouTube + X | 推流目标白名单（防 SSRF） |
+| `WEBMC_STREAM_ALLOWED_HOSTS` | B 站 + YouTube | 推流目标白名单（防 SSRF） |
 | `WEBMC_LOG_DIR` | `/data/logs` | 文件日志目录；`$DATA_ROOT/webmc/logs`，自带轮换 |
 
 - 日志有**两套**：应用文件日志（单文件 10MB、14 天、总量 100MB 硬顶）与 docker `json-file`
