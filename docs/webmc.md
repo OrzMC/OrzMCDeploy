@@ -164,6 +164,21 @@ WEBMC_STREAM_TOKEN=<自定义令牌>
 - 已知限制：标签页切后台/最小化会断流（游戏停止绘制 → 30 秒无画面即停）；平台侧结束直播后需手动重开播。
 - 不配 `WEBMC_STREAM_TOKEN` 时，`/live/*` 路由**根本不注册**，与 0.1.x 行为一致。
 
+#### 开播步骤
+
+1. `.env` 里写 `WEBMC_STREAM_TOKEN=<强随机串>`（例：`openssl rand -hex 24`），`./orzmc.sh -d <数据目录> up`
+   （只重建 `orzmc-webmc`）。
+2. 浏览器打开 **带令牌的播放页**：`https://<webmc 域名>/play?version=<id>&token=<令牌>`
+   （令牌**不会**自动注入页面，必须走 `?token=`；也接受 `X-Live-Token` 头）。
+3. 进服后点工具栏「直播」→ 选平台 → 粘平台给的**串流密钥**（不是账号密码）→ 开始直播。
+   B 站只收 RTMP（密钥以 `?streamname=` 开头）；YouTube 用 RTMPS；X 填串流码（服务端拼 `rtmps://b.live.x.com/x/<码>`）。
+4. 验收：无令牌 `GET /live/api/metrics` → 401，带 `X-Live-Token` → 200；
+   `curl -H 'X-Live-Token: <令牌>' https://<域名>/live/api/providers` 能看到平台清单。
+
+> 令牌等价于「谁都能从这台服务器开播」的凭证（会占用家宽上行：单平台最高 9 Mbps、默认最多 2 路、
+> 同 IP 1 路）。它出现在 URL 里，所以会进浏览器历史与反代日志 —— 当密钥对待，泄露就改 `.env` 重 `up` 轮换。
+> 关闭：清空 `WEBMC_STREAM_TOKEN`（或 `WEBMC_LIVE_ENABLED=0`）后 `up`。
+
 ## 7. 资源与排障
 
 | 项 | 值 |
