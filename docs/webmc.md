@@ -128,18 +128,20 @@ web_client_fallback_url = "https://webclient.example.com/play?version={version}&
 
 ## 6. 镜像与升级
 
-- 镜像：`ghcr.io/orzmc/orzmc-webmc:<tag>`（当前 `0.2.0`；`0.1.1` 修复 78MB 客户端在 512M 堆下的 OOM，`0.1.2` 增加播放壳/大小屏/加载反馈，`0.1.3` 修开输入法（IME）后打不出字，`0.2.0` 加 `/play` 直播推流）。
+- 镜像：`ghcr.io/orzmc/orzmc-webmc:<tag>`（当前 `0.2.1`；`0.1.1` 修复 78MB 客户端在 512M 堆下的 OOM，`0.1.2` 增加播放壳/大小屏/加载反馈，`0.1.3` 修开输入法（IME）后打不出字，`0.2.0` 加 `/play` 直播推流，`0.2.1` 加 X 直播 + 推流卡顿根因修复）。
 - **GHCR 包已设为 public**，宿主机可直接 `docker pull`，无需登录。
   若遇到限流/网络问题，仍可 `docker login ghcr.io` 或本地 `docker build`。
 - 升级：改 `.env` 的 `WEBMC_IMAGE` → `./orzmc.sh up`。建议钉 digest（与其它镜像一致）。
-  `0.2.0` digest：`sha256:61ca18da7f7c2966e184129e03d46f6d3fdbc0eab2af6878a89cf4576645bc10`
-  （上一版 `0.1.3`：`sha256:4db81dd63e948e7afe166ab6783c31f22ca51d641193d72c8c6f3b0e61eff6b4`；
+  `0.2.1` digest：`sha256:46d23e8a0418d2d35d761a623bd02abdecb927e17965ed111b9fef687390fffc`
+  （上一版 `0.2.0`：`sha256:61ca18da7f7c2966e184129e03d46f6d3fdbc0eab2af6878a89cf4576645bc10`；
+  `0.1.3`：`sha256:4db81dd63e948e7afe166ab6783c31f22ca51d641193d72c8c6f3b0e61eff6b4`；
   `0.1.2`：`sha256:ef0fb1d7dceab28c153f067b01ca3d403bfbd3486123a12410bc2dc822dc4fd7`）。
-- **0.1.x → 0.2.0 无破坏性变更**：新增项都有默认值，回滚只需把 `WEBMC_IMAGE` 改回旧 tag（见 ADR-046）。
+- **0.2.0 → 0.2.1 无破坏性变更**：无配置项重命名/删除，回滚只需把 `WEBMC_IMAGE` 改回旧 tag（见 ADR-047）。
+  唯一需要注意的两处行为变化：① 显式设过 `WEBMC_STREAM_ALLOWED_HOSTS` 的部署要**自己补上 `*.live.x.com`**（否则用 X 推流会被白名单拦下，显式值覆盖而不是追加）；② `WEBMC_STREAM_MAX_BITRATE` 缺省 8000 → 9000（B 站/YouTube 仍各自封顶 8000，只有 X 用 9000）。
 
 ### 6.1 直播推流（0.2.0+，默认关闭）
 
-`/play` 工具栏的「直播」按钮把画面推到 B 站 / YouTube（0.2.0 内置两个平台）：编码全在浏览器（WebCodecs），
+`/play` 工具栏的「直播」按钮把画面推到 **B 站 / YouTube / X（0.2.1+）**：编码全在浏览器（WebCodecs），
 服务端只做 RTMP(S) 字节泵，**不转码、镜像里没有 ffmpeg**。
 
 ```bash
@@ -152,8 +154,9 @@ WEBMC_STREAM_TOKEN=<自定义令牌>
 |---|---|---|
 | `WEBMC_STREAM_TOKEN` | 空（= 关闭） | 推流控制令牌；留空时回退 `WEBMC_ACCESS_TOKEN` |
 | `WEBMC_LIVE_ENABLED` | 空（= `auto`） | `0` 强制关、`1` 强制开（仍需令牌） |
-| `WEBMC_LIVE_PROVIDERS` | 空（= 全部） | 只开某些平台，如 `bilibili,youtube` |
-| `WEBMC_STREAM_ALLOWED_HOSTS` | B 站 + YouTube | 推流目标白名单（防 SSRF） |
+| `WEBMC_LIVE_PROVIDERS` | 空（= 全部） | 只开某些平台，如 `bilibili,youtube`（0.2.1 起内置还包含 `x`） |
+| `WEBMC_STREAM_ALLOWED_HOSTS` | B 站 + YouTube + X | 推流目标白名单（防 SSRF）；**显式设置会覆盖而不是追加**，用 X 要自己带 `*.live.x.com` |
+| `WEBMC_STREAM_PACE` | 空（= 开） | `0` = 关闭发送端匀速（token bucket，0.2.1+，排障用） |
 | `WEBMC_LOG_DIR` | `/data/logs` | 文件日志目录；`$DATA_ROOT/webmc/logs`，自带轮换 |
 
 - 日志有**两套**：应用文件日志（单文件 10MB、14 天、总量 100MB 硬顶）与 docker `json-file`

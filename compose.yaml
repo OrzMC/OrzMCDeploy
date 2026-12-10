@@ -78,7 +78,7 @@ services:
       resources:
         limits:
           memory: "${WEBMC_MEMORY_LIMIT:-768M}"   # 78MB 客户端补丁需要一定堆；见 docs/webmc.md
-    image: "${WEBMC_IMAGE:-ghcr.io/orzmc/orzmc-webmc:0.2.0}"
+    image: "${WEBMC_IMAGE:-ghcr.io/orzmc/orzmc-webmc:0.2.1}"
     container_name: orzmc-webmc
     restart: unless-stopped
     # 0.2.0 起应用自己写文件日志（`/data/logs`，自带 10MB/14 天/总量 100MB 轮换）；
@@ -101,6 +101,8 @@ services:
       WEBMC_LIVE_ENABLED: "${WEBMC_LIVE_ENABLED:-}"
       WEBMC_LIVE_PROVIDERS: "${WEBMC_LIVE_PROVIDERS:-}"
       WEBMC_STREAM_ALLOWED_HOSTS: "${WEBMC_STREAM_ALLOWED_HOSTS:-}"
+      # 0.2.1+：发送端匀速（token bucket，默认开）；`0` = 关闭（排障用）
+      WEBMC_STREAM_PACE: "${WEBMC_STREAM_PACE:-}"
       # 文件日志落 ${DATA_ROOT}/webmc/logs（容器内 /data/logs），自带轮换。
       WEBMC_LOG_DIR: "${WEBMC_LOG_DIR:-/data/logs}"
       JAVA_OPTS: "${WEBMC_JAVA_OPTS:--Xms256m -Xmx512m}"

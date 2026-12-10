@@ -83,7 +83,7 @@ ENABLE_WEBMC=false
 LAN_WEBMC_PORT=18092
 # 镜像：默认 GHCR。若包仍为 private：先在宿主机 docker login ghcr.io（PAT read:packages），
 # 或把 GitHub Packages 里 orzmc-webmc 的可见性改为 public。
-WEBMC_IMAGE=ghcr.io/orzmc/orzmc-webmc:0.2.0
+WEBMC_IMAGE=ghcr.io/orzmc/orzmc-webmc:0.2.1
 # webmc 宿主端口绑定地址：缺省 127.0.0.1（只给反代/VPN 用，不对外）。
 # 需要从局域网直连 http://<LAN_HOST_IP>:<LAN_WEBMC_PORT> 时改 0.0.0.0（并自行限源）。
 WEBMC_BIND_ADDR=127.0.0.1
@@ -100,10 +100,13 @@ WEBMC_BIND_ADDR=127.0.0.1
 # WEBMC_STREAM_TOKEN=
 # 显式开关：留空 = auto（有令牌才开）/ 1 = 强制开（仍需令牌）/ 0 = 强制关
 # WEBMC_LIVE_ENABLED=
-# 只开某些平台：bilibili,youtube（留空 = 全部内置平台）
+# 只开某些平台：bilibili,youtube,x（留空 = 全部内置平台）
 # WEBMC_LIVE_PROVIDERS=
-# 推流目标白名单（防 SSRF，逗号分隔，支持 *.example.com；留空 = B 站 + YouTube + X）
+# 推流目标白名单（防 SSRF，逗号分隔，支持 *.example.com；留空 = 内置 B 站 + YouTube + X）
+# ⚠️ 一旦显式设置就**覆盖**（不是追加）内置名单：要用 X 记得把 *.live.x.com 也写进去
 # WEBMC_STREAM_ALLOWED_HOSTS=
+# 0.2.1+：发送端匀速（token bucket，默认开）；0 = 关闭（排障用）
+# WEBMC_STREAM_PACE=
 # 文件日志目录（容器内路径，自带 10MB/14 天/总量 100MB 轮换）；默认落 /data/logs
 # WEBMC_LOG_DIR=/data/logs
 # 客户端补丁需要一定堆；默认 512M，容器上限 768M
