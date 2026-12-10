@@ -11,6 +11,28 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.8.2] - 2026-12-10
+
+### Changed
+
+- **webmc 镜像默认升 `0.2.0` → `0.2.1`**（`ghcr.io/orzmc/orzmc-webmc:0.2.1`，
+  digest `sha256:46d23e8a…`）：新增 **X（Twitter）直播**（只收 RTMPS，填串流码即可），
+  并收口一串推流卡顿根因——音视频分 chunk stream、时间戳吸 `1/fps` 网格且撞格只 `+1ms` 不丢帧、
+  关键帧间隔 2s→4s、发送端匀速（token bucket）、长直播超 4.66h 时间戳回绕修复、
+  「同一来源推流数已达上限」残留会话回收、`/live/assets/*` 改 `no-cache` + 构建号握手（升级后旧页面会提示刷新）。
+- `compose.yaml` 透传新增 `WEBMC_STREAM_PACE`（`0` = 关闭匀速，排障用）；其余直播变量不变。
+- 同步位置：`compose.yaml`、`templates/env`（并补「`WEBMC_STREAM_ALLOWED_HOSTS` 显式值覆盖而非追加」提醒）、
+  `docs/webmc.md` §6 / §6.1、`docs/usage.md` 变量表、`docs/architecture.md`（ADR-047）。
+
+### 升级须知
+
+- **无破坏性变更**，也不需改数据/客户端目录：改 `.env` 的 `WEBMC_IMAGE` 后 `./orzmc.sh up`，只重建 `orzmc-webmc`。
+- 直播**仍默认关闭**：不配 `WEBMC_STREAM_TOKEN`（或 `WEBMC_ACCESS_TOKEN`）时 `/live/*` 不注册。
+- 如果你显式设过 `WEBMC_STREAM_ALLOWED_HOSTS`：它**覆盖**内置名单，要用 X 需自己加上 `*.live.x.com`
+  （B 站/YouTube 的域名也别忘了），否则会报「该推流主机不在允许列表内」。
+- `WEBMC_STREAM_MAX_BITRATE` 缺省 8000 → 9000（B 站/YouTube 仍各自封顶 8000，只有 X 用 9000）。
+- 回滚：把 `WEBMC_IMAGE` 改回 `0.2.0`（`sha256:61ca18da…`）再 `up`。
+
 ## [0.8.1] - 2026-12-09
 
 ### Fixed

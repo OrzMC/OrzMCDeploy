@@ -156,9 +156,9 @@ export ORZMC_DATA_ROOT=<数据目录>      # 长期使用（同一台机器多�
 | `ENABLE_WEBMC` | 可选 | 缺省 `false`；`true` 则启动 Web 客户端托管（profile `webmc`） |
 | `LAN_WEBMC_PORT` | 可选 | webmc 宿主端口（默认 `18092`） |
 | `WEBMC_BIND_ADDR` | 可选 | webmc 宿主端口绑定地址（默认 `127.0.0.1`，只给反代/VPN；局域网直连需设 `0.0.0.0` 并自行限源） |
-| `WEBMC_IMAGE` | 可选 | webmc 镜像（默认 `ghcr.io/orzmc/orzmc-webmc:0.2.0`；GHCR 包已 public，可直接 pull） |
+| `WEBMC_IMAGE` | 可选 | webmc 镜像（默认 `ghcr.io/orzmc/orzmc-webmc:0.2.1`；GHCR 包已 public，可直接 pull） |
 | `WEBMC_FRAME_ANCESTORS` / `WEBMC_PUBLIC_BASE_URL` / `WEBMC_DEFAULT_VERSION` / `WEBMC_ACCESS_TOKEN` | 可选 | 外嵌 CSP、API 绝对 URL、默认版本、入口令牌；见 [webmc.md](webmc.md) |
-| `WEBMC_STREAM_TOKEN` / `WEBMC_LIVE_ENABLED` / `WEBMC_LIVE_PROVIDERS` / `WEBMC_STREAM_ALLOWED_HOSTS` | 可选 | webmc 0.2.0+ 的直播推流（全部留空 = 关闭，`/play` 上无直播入口）；见 [webmc.md](webmc.md) §6.1 |
+| `WEBMC_STREAM_TOKEN` / `WEBMC_LIVE_ENABLED` / `WEBMC_LIVE_PROVIDERS` / `WEBMC_STREAM_ALLOWED_HOSTS` / `WEBMC_STREAM_PACE` | 可选 | webmc 0.2.0+ 的直播推流（全部留空 = 关闭，`/play` 上无直播入口）；见 [webmc.md](webmc.md) §6.1 |
 | `LAN_BIND_ADDR` | 可选 | 端口绑定地址（缺省 `0.0.0.0`；`127.0.0.1` 仅本机，ADR-028） |
 | `LAN_CIDR` / `ALLOW_EXTRA_CIDRS` | 可选 | 防火墙放行来源（只需 `firewall` 时关心） |
 | `MC_TCP_PORTS` / `MC_UDP_PORTS` / `RCON_PORTS` | 可选 | 实例进服端口的防火墙放行清单（仅 `firewall` 使用） |
