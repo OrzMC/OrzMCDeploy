@@ -491,11 +491,16 @@ SITE_ROUTES="mcs.jokerhub.cn=mcsmanager-web:23333|encode,ws;easybot.jokerhub.cn=
 3. **三项核对**：
    - 条目数：归档成员数 vs 还原文件数（还原会多一个 `.env.bak-restore`，允许 +1）
    - 关键文件 md5：`server.properties` / `velocity.toml` / `forwarding.secret` / `level.dat` /
-     `ops.json` / `eula.txt` 取样，**md5 直接从归档流解出来比**，不依赖解压路径——这样才算真校验
+     `ops.json` / `eula.txt` 取样，**md5 从归档重新解压出的副本比**（不走 `restore.sh` 的还原树），
+     这样才算真校验——全部成员**一次**提取到临时目录，不是每个成员各扫一遍归档
    - `DATA_ROOT` 已改写到演练路径（否则还原副本仍指向生产目录）
 4. 默认删掉还原出来的临时树，只留结论；任何一项不符就 `exit 1`，可直接挂在 cron 里报警。
 
 空间：需要约归档体积的 2 倍（实测 3.9G 归档 → 5.9G 还原），不够会先拒绝，不会写满盘。
+
+耗时：归档只做 **3 次顺序读**——列目录 1 次、`restore.sh` 还原 1 次、关键成员提取 1 次
+（5.6G 归档实测约 13 分钟，其中还原 6–7 分钟、两次解压扫描各约 1 分钟、删现场 3 分钟）。
+旧实现按成员逐个 `tar -xzf -O` 取 md5，5.6G 归档会被整读 10 遍，实测算到 31 分钟。
 
 日常定时任务（备份 + 演练连跑）：
 
