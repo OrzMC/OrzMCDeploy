@@ -93,6 +93,9 @@ WEBMC_BIND_ADDR=127.0.0.1
 # WEBMC_PUBLIC_BASE_URL=https://webclient.example.com
 # 默认版本；留空 = 数据目录排序最后的版本
 # WEBMC_DEFAULT_VERSION=26.3
+# 首页常用服务器地址下拉候选（逗号分隔）与默认选中的服务器地址（自动并入候选）
+# WEBMC_SERVER_PRESETS=wss://dev.jokerhub.cn:18443,wss://play.example.com:443
+# WEBMC_DEFAULT_SERVER=wss://dev.jokerhub.cn:18443
 # 私有入口令牌；非空则 /play、/embed、/client 需要 ?token=
 # WEBMC_ACCESS_TOKEN=
 # ---- 直播推流（0.2.0+；全部留空 = 关闭，/play 上不出现「直播」入口）----

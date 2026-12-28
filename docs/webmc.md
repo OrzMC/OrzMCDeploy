@@ -21,6 +21,9 @@ WEBMC_BIND_ADDR=127.0.0.1
 # WEBMC_FRAME_ANCESTORS=https://orzmc.jokerhub.cn
 # 可选：对外域名（只影响 API 返回的绝对 URL）
 # WEBMC_PUBLIC_BASE_URL=https://webclient.example.com
+# 可选：首页常用服务器地址下拉候选（逗号分隔）与默认选中的服务器地址
+# WEBMC_SERVER_PRESETS=wss://dev.jokerhub.cn:18443,wss://play.example.com:443
+# WEBMC_DEFAULT_SERVER=wss://dev.jokerhub.cn:18443
 
 # 2) 校验 + 启动
 ./orzmc.sh -d <数据目录> validate
@@ -158,6 +161,8 @@ WEBMC_STREAM_TOKEN=<自定义令牌>
 | `WEBMC_STREAM_ALLOWED_HOSTS` | B 站 + YouTube + X | 推流目标白名单（防 SSRF）；**显式设置会覆盖而不是追加**，用 X 要自己带 `*.live.x.com` |
 | `WEBMC_STREAM_PACE` | 空（= 开） | `0` = 关闭发送端匀速（token bucket，0.2.1+，排障用） |
 | `WEBMC_LOG_DIR` | `/data/logs` | 文件日志目录；`$DATA_ROOT/webmc/logs`，自带轮换 |
+| `WEBMC_SERVER_PRESETS` | 空 | 首页服务器地址下拉候选（逗号分隔，仍可手动输入其它地址） |
+| `WEBMC_DEFAULT_SERVER` | 空 | 首页服务器地址默认值（自动并入下拉候选） |
 
 - 日志有**两套**：应用文件日志（单文件 10MB、14 天、总量 100MB 硬顶）与 docker `json-file`
   （`compose.yaml` 已配 `max-size=10m`/`max-file=3`，否则 stdout 那份无上限）。
