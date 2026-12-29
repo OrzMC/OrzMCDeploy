@@ -436,16 +436,22 @@ Web 玩家的离线 UUID 数据仍留在世界里，不影响 Java 玩家。
 |---|---|---|
 | `.env` 的 `EAGLER_PUBLIC_HOST` | 域名 | ✅ 域名 |
 | 站点 Caddyfile | 域名（`tls { dns cloudflare … }`） | ✅ 域名 |
-| 代理侧 `Geyser-Velocity` 的 `signaling.advertise-addresses` | `[LAN_IP, 域名]` | ✅ 域名（**启动时解析一次**） |
+| 代理侧 `Geyser-Velocity` 的 `signaling.advertise-addresses` | `[LAN_IP, "<域名解析出的公网 IPv4>:<端口>"]` | ✅ 由 `up` 经公共 DoH 解析后写 IPv4 |
 | `velocity.toml` 的 `[servers]` | 容器名（`MCSM-xxxxxxxx:25565`） | ✅ 容器名 |
 | 防火墙规则 | `LAN_CIDR` / `Any` | ✅ 无 IP 硬编码 |
 | 实例侧 `Geyser-Spigot` 的 `advertise-addresses` | **不要写公网 IP** | ✅ 已清空（见下） |
 
 **两个必须知道的点**：
 
-1. **代理侧 Geyser 只在启动时解析一次域名**（日志：`Advertised address <域名> resolves to <IP>`）。
-   WAN IP 变化后，外网基岩客户端仍会拿到旧 IP → 需要 `docker restart orzmc-velocity`
-   （约 15 秒，Java/Web 会断线重连）。判断方法：对比日志里的 IP 与 `Resolve-DnsName <域名>` 的结果。
+1. **代理侧 Geyser 的广播地址是 `up` 写进去的字面 IPv4**（内容 = `LAN_HOST_IP` + 公共 DoH 解析
+   `EAGLER_PUBLIC_HOST` 得到的 A 记录:端口）。WAN IP 变化后，面板里**先 `up`（重新解析并改写
+   配置）再重启 velocity**（约 15 秒，Java/Web 会断线重连）。判断方法：对比配置里的 IPv4 与
+   `Resolve-DnsName <域名>` 的结果。
+   > 不要改回写域名：Geyser 启动时用**容器解析器**查域名，而宿主跑着代理/VPN（Mihomo/Clash TUN）
+   > 时容器的外网 DNS 会被 fake-ip 接管，域名解析成 `198.18.x.x`（特殊网段），Geyser 直接拒绝并
+   > 放弃信令：`ERROR Built-in signaling could not start` + `Advertised address 198.18.1.50 is
+   > special purpose, no player can reach it`，基岩进不了服。`up` 里的 DoH 查询走
+   > `1.1.1.1` / `8.8.8.8` 的 HTTPS 端点（`--noproxy`），与宿主/容器解析器无关。
 2. **实例侧 Geyser-Spigot 不要写 `advertise-addresses` 的公网 IP**：历史上曾写死过
    `"<WAN IP>:19134"`，DDNS 一变即失效，且端口在 NetherNet 单端口方案里已经不需要。
    现在两台实例都是 `advertise-addresses: []` + `stun-discovery: false`：
@@ -475,26 +481,26 @@ EAGLER_GEYSER_WEBRTC_PORT=0            # 媒体复用 EAGLER_GEYSER_PORT
 路由器只需一条 TCP + 一条 UDP（同号），且不会出现「STUN 学到的外部端口与内部端口不一致」
 那类问题（静态转发同号即可）。
 
-**广播地址必须显式给出**：`up` 会按 `.env` 的 `LAN_HOST_IP` + `EAGLER_PUBLIC_HOST` 写
-`signaling.advertise-addresses: ["<LAN_IP>", "<域名>"]` 并关闭 `stun-discovery`——
-因为宿主若跑着系统代理/VPN（Mihomo TUN 等），Geyser 通过 STUN 探到的是**代理出口 IP**，
-外网基岩客户端会拿到错误地址。同时容器必须能解析该域名：宿主的 fake-ip 会被容器继承，
-所以在 `$DATA_ROOT/compose.site.yaml` 里给代理容器指定内网 DNS：
+**广播地址必须显式给出、并且写解析后的 IPv4**：`up` 会按 `.env` 的 `LAN_HOST_IP` + 公共 DoH
+解析 `EAGLER_PUBLIC_HOST` 的 A 记录，写
+`signaling.advertise-addresses: ["<LAN_IP>", "<IPv4>:<端口>"]` 并关闭 `stun-discovery`——
 
-```yaml
-services:
-  velocity:
-    dns:
-      - <路由器 LAN IP>
-```
+- 关 STUN：宿主若跑着系统代理/VPN（Mihomo TUN 等），Geyser 通过 STUN 探到的是**代理出口 IP**，
+  外网基岩客户端会拿到错误地址。
+- 写 IPv4 而不是域名：Geyser 启动时用**容器解析器**查域名，而 fake-ip 会被容器继承（
+  `docker exec orzmc-velocity getent hosts <域名>` → `198.18.x.x`），Geyser 的
+  `AdvertisedAddresses.requireUsable` 直接拒绝特殊网段 → `Built-in signaling could not start`。
+  DoH 查询不经过宿主/容器解析器，拿到的始终是真实 A 记录。
 
-验证：`docker exec orzmc-velocity getent hosts <域名>` 应返回真实 WAN IP，日志出现
-`Advertised address <域名> resolves to <WAN IP>`。
+验证：`up` 输出出现 `Geyser 广播地址: <域名> → <IPv4>:<端口>`；配置里是字面 IPv4；面板重启 velocity
+后日志出现 `Built-in signaling started on http://0.0.0.0:19132`。若 `up` 打出「无法经公共 DoH
+解析」，说明 1.1.1.1 / 8.8.8.8 的 HTTPS 被挡，此时会回落为域名写法（fake-ip 宿主上基岩会起不来）。
 
 ## 10. 排障速查
 
 | 现象 | 定位 |
 |---|---|
+| 基岩进不了服；velocity 日志 `Built-in signaling could not start` + `Advertised address 198.18.x.x is special purpose` | 配置里 `advertise-addresses` 写了域名，而宿主代理/VPN（Clash TUN）fake-ip 把它答成 198.18.x.x。跑 `up` 让生成器经公共 DoH 改写成 IPv4，再在面板重启 velocity |
 | `Connected without a "X-Real-IP" header, disconnecting` | 直连代理端口了；必须经反代（或探针加 `--real-ip`） |
 | 浏览器 `1006 / Could not connect to direct EaglerX WebSocket` | 用 `wss://` 连了明文端口；或反代没透传 `Upgrade` |
 | `Connection closed during Eagler server version` | 反代连到非 Eagler 端口，或握手超时（`eagler_login_timeout`） |
