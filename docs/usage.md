@@ -448,6 +448,9 @@ SITE_ROUTES="mcs.jokerhub.cn=mcsmanager-web:23333|encode,ws;easybot.jokerhub.cn=
 - 运营商封的是**外网** 443；宿主内网 443 照常。`caddy` 发布 `"443:443"`，公网入口由路由器
   外网高位端口 → 宿主 443。玩家地址形如 `wss://dev.<域名>:<高位端口>/`。
 - 证书用 Let's Encrypt **DNS-01**（Cloudflare Token 只需 `Zone:DNS:Edit`），不依赖入站 80/443。
+- 传播检查用公共解析器（`resolvers 1.1.1.1 8.8.8.8`）+ 放宽等待（`propagation_timeout 5m` /
+  `propagation_delay 15s`）：本机/WSL 上游解析器会把「TXT 还没出现」的 NXDOMAIN 按 SOA minimum
+  （Cloudflare 1800s）负缓存，默认 2 分钟超时内必然查不到 → `timed out waiting for record to fully propagate`。
 - **不要**手改 `$DATA_ROOT/site/Caddyfile`（下次 apply 会覆盖；改 `.env` 后重跑 apply）。
 - **不要**手工续期、不要删 `$DATA_ROOT/caddy/data`（ACME 状态在里面）。
 - 域名 502 = Caddy 在、上游没起；`000` = 证书或 Caddy 本身有问题；先看 `docker logs orzmc-caddy`。

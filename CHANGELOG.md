@@ -11,6 +11,22 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.8.5] - 2026-12-29
+
+### Fixed
+
+- **DNS-01 续期报 `timed out waiting for record to fully propagate`**（`lib/site.sh` 渲染的 `tls` 块）：
+  Cloudflare API 写入 `_acme-challenge` TXT 到各权威 NS 可见有数十秒延迟，而 zone 的 SOA minimum 为 1800s；
+  传播检查第一次查询若在 TXT 可见之前发出，拿到的 NXDOMAIN 会被解析器按 SOA minimum 负缓存半小时，
+  Caddy 默认 2 分钟超时内反复命中同一个负答案，于是整轮签发以「DNS 提供方配置有误」失败。
+  生成器现在给每个站点的 `tls` 块加 `resolvers 1.1.1.1 8.8.8.8`、`propagation_timeout 5m`、`propagation_delay 15s`
+  （均为 `tls` 子指令，不是 `dns` 块的选项）；token 权限无需改动。
+
+### 升级须知
+
+无破坏性变更。`./orzmc.sh -d <数据目录> site apply` 重新渲染并热重载即可（Caddy 不重启、已有证书不重签）；
+失败的那次续期由下一轮自动重试完成，不需要手工删 `caddy/data`。
+
 ## [0.8.4] - 2026-12-29
 
 ### Changed
