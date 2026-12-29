@@ -864,6 +864,25 @@ docker run --rm -u 0:0 --entrypoint sh -v <DATA_ROOT>/easybot/data:/d <easybot �
 ① `WEBMC_STREAM_ALLOWED_HOSTS` **显式值覆盖（非追加）** 内置名单，用 X 必须自己带 `*.live.x.com`；
 ② `WEBMC_STREAM_MAX_BITRATE` 缺省 8000 → 9000（B 站/YouTube 仍各自封顶 8000）。
 
+### ADR-048：依赖例行升级（MCSManager 10.22.3 / EasyBot 0.0.57 / webmc 0.2.2 / Actions）（2026-12-29）
+
+**背景**：上游发布新版本：MCSManager 10.22.2→10.22.3（更新弹窗/Windows App 修复，无安全/配置迁移）；
+EasyBot 0.0.51→0.0.57（插件/规则包生态与指标修复，schema v5→v6 前向+可回滚迁移）；webmc 0.2.1→0.2.2
+（服务器预设、分享浮层、直播凭据前置校验、移动端适配、branding）；GitHub Actions 运行时升 Node 24。
+
+**决策**：
+
+1. `compose.yaml` 同步锁定 MCSManager web/daemon `10.22.3` digest 与 EasyBot `0.0.57` digest；
+   `update-image-digests.sh` 的 `EASYBOT_TAG` 默认升到 `0.0.57`。
+2. 包内 webmc 默认镜像升 `0.2.2`（仍用 tag；digest 记在 `docs/webmc.md` §6），并透传
+   `WEBMC_SERVER_PRESETS` / `WEBMC_DEFAULT_SERVER` 可选配置。
+3. CI `actions/checkout` → `v7`、`softprops/action-gh-release` → `v3`（Node 24；当前 workflow 不使用
+   `pull_request_target`，action-gh-release 资产名唯一）。
+
+**影响**：MCSManager 面板与 daemon 需一起重建；EasyBot 升级前备份 `$DATA_ROOT/easybot`，升级后
+`easybot doctor` 并验证 QQ/飞书；webmc 只重建 `orzmc-webmc`，无破坏性配置变更。EasyBot schema v6
+支持正向与回滚迁移；回滚仍建议还原备份。
+
 ### 已归档 ADR 索引（正文见 git 历史）
 
 下列决策已废止或被取代，仅留索引避免后来者重复踩坑：

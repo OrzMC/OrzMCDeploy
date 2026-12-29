@@ -36,7 +36,7 @@ jobs:
     name: Shell & YAML lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install shellcheck & PyYAML
         run: |
@@ -101,7 +101,7 @@ jobs:
     name: Compose config (init + validate)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: init + validate（模板全量）
         run: |
@@ -239,7 +239,7 @@ jobs:
     name: Windows branch logic (ADR-016 / ADR-029)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Windows 分支单元测试
         run: |
@@ -256,7 +256,7 @@ jobs:
     permissions:
       contents: write   # 创建/更新 Release 与资产
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build tarball (runtime only, no .git/secrets)
         run: |
@@ -286,7 +286,7 @@ jobs:
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
       - name: Publish to GitHub Release (create or update)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             orzmc-${{ env.VERSION }}.tar.gz

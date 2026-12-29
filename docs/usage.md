@@ -156,8 +156,9 @@ export ORZMC_DATA_ROOT=<数据目录>      # 长期使用（同一台机器多�
 | `ENABLE_WEBMC` | 可选 | 缺省 `false`；`true` 则启动 Web 客户端托管（profile `webmc`） |
 | `LAN_WEBMC_PORT` | 可选 | webmc 宿主端口（默认 `18092`） |
 | `WEBMC_BIND_ADDR` | 可选 | webmc 宿主端口绑定地址（默认 `127.0.0.1`，只给反代/VPN；局域网直连需设 `0.0.0.0` 并自行限源） |
-| `WEBMC_IMAGE` | 可选 | webmc 镜像（默认 `ghcr.io/orzmc/orzmc-webmc:0.2.1`；GHCR 包已 public，可直接 pull） |
+| `WEBMC_IMAGE` | 可选 | webmc 镜像（默认 `ghcr.io/orzmc/orzmc-webmc:0.2.2`；GHCR 包已 public，可直接 pull） |
 | `WEBMC_FRAME_ANCESTORS` / `WEBMC_PUBLIC_BASE_URL` / `WEBMC_DEFAULT_VERSION` / `WEBMC_ACCESS_TOKEN` | 可选 | 外嵌 CSP、API 绝对 URL、默认版本、入口令牌；见 [webmc.md](webmc.md) |
+| `WEBMC_SERVER_PRESETS` / `WEBMC_DEFAULT_SERVER` | 可选 | 首页常用服务器地址（逗号分隔）与默认选中服务器；见 [webmc.md](webmc.md) |
 | `WEBMC_STREAM_TOKEN` / `WEBMC_LIVE_ENABLED` / `WEBMC_LIVE_PROVIDERS` / `WEBMC_STREAM_ALLOWED_HOSTS` / `WEBMC_STREAM_PACE` | 可选 | webmc 0.2.0+ 的直播推流（全部留空 = 关闭，`/play` 上无直播入口）；见 [webmc.md](webmc.md) §6.1 |
 | `LAN_BIND_ADDR` | 可选 | 端口绑定地址（缺省 `0.0.0.0`；`127.0.0.1` 仅本机，ADR-028） |
 | `LAN_CIDR` / `ALLOW_EXTRA_CIDRS` | 可选 | 防火墙放行来源（只需 `firewall` 时关心） |
@@ -274,7 +275,7 @@ services:
 # 1. 拉取并刷新 digest（默认 3 个服务：mcsmanager-web / daemon / easybot）
 ./update-image-digests.sh
 #    指定服务：./update-image-digests.sh easybot
-#    easybot 用**发布 tag**（非 latest）：EASYBOT_TAG=0.0.51 ./update-image-digests.sh easybot
+#    easybot 用**发布 tag**（非 latest）：EASYBOT_TAG=0.0.57 ./update-image-digests.sh easybot
 #    （上游 `latest` 跟踪 main 分支，不是发布构建）
 #    注意：0.0.48 起 bot 定义只在 bots.yaml，升级前先看 §7.6 的迁移步骤。
 

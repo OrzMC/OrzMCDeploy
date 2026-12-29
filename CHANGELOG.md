@@ -11,6 +11,23 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.8.4] - 2026-12-29
+
+### Changed
+
+- **依赖例行升级**：
+  - **MCSManager 10.22.2 → 10.22.3**（web + daemon，digest 锁定）：更新弹窗 Markdown/矮屏适配与 Windows App 默认 Node 环境修复；无安全修复、无配置迁移、无破坏性 API 变更，面板与 daemon 需同步重建。
+  - **EasyBot 0.0.51 → 0.0.57**（digest 锁定）：跨 6 个版本，新增插件/规则包生态与签名，0.0.56 起 `api_keys.role` schema v6（前向+回滚迁移），修复概览 CPU 恒 100%、`adapter_status` 指标、健康检查污染指标等问题；`update-image-digests.sh` 的 `EASYBOT_TAG` 默认升到 `0.0.57`。
+  - **webmc 默认镜像 0.2.1 → 0.2.2**（`ghcr.io/orzmc/orzmc-webmc:0.2.2`，digest `sha256:ddf40317…`）：首页服务器预设/默认服务器、分享浮层、直播凭据前置校验、移动端适配、项目图标/branding；新增透传 `WEBMC_SERVER_PRESETS` / `WEBMC_DEFAULT_SERVER`。
+  - **GitHub Actions**：`actions/checkout@v4` → `v7`、`softprops/action-gh-release@v2` → `v3`（Node 24 运行时；action-gh-release v3 资产名校验，当前资产名唯一）。
+
+### 升级须知
+
+1. **备份 EasyBot 数据**：`./orzmc.sh -d <数据目录> stop && tar -C <数据目录> -czf easybot-data-$(date +%Y%m%d).tar.gz easybot`；EasyBot schema v5→v6 自动迁移，支持回滚但仍建议保留备份。
+2. **重建容器**：`./orzmc.sh -d <数据目录> stop && ./orzmc.sh -d <数据目录> up`（MCSManager web/daemon 与 EasyBot 一起重建；webmc 只重建 `orzmc-webmc`）。
+3. 升级后运行 `./orzmc.sh -d <数据目录> doctor`，并检查 `docker exec orzmc-easybot easybot doctor` 与 QQ/飞书连接。
+4. 回滚：EasyBot 还原上述备份并改回旧 digest；MCSManager 改回 10.22.2 digest；webmc 把 `WEBMC_IMAGE` 改回 `0.2.1` 后 `up`（均见 ADR-048）。
+
 ## [0.8.3] - 2026-12-20
 
 ### Changed

@@ -14,7 +14,7 @@
 # 1) 编辑 $DATA_ROOT/.env
 ENABLE_WEBMC=true
 LAN_WEBMC_PORT=18092
-WEBMC_IMAGE=ghcr.io/orzmc/orzmc-webmc:0.2.0
+WEBMC_IMAGE=ghcr.io/orzmc/orzmc-webmc:0.2.2
 # 宿主端口绑定地址：默认 127.0.0.1（只给反代/VPN；局域网直连改 0.0.0.0）
 WEBMC_BIND_ADDR=127.0.0.1
 # 可选：限制可嵌入的站点
@@ -131,16 +131,17 @@ web_client_fallback_url = "https://webclient.example.com/play?version={version}&
 
 ## 6. 镜像与升级
 
-- 镜像：`ghcr.io/orzmc/orzmc-webmc:<tag>`（当前 `0.2.1`；`0.1.1` 修复 78MB 客户端在 512M 堆下的 OOM，`0.1.2` 增加播放壳/大小屏/加载反馈，`0.1.3` 修开输入法（IME）后打不出字，`0.2.0` 加 `/play` 直播推流，`0.2.1` 加 X 直播 + 推流卡顿根因修复）。
+- 镜像：`ghcr.io/orzmc/orzmc-webmc:<tag>`（当前 `0.2.2`；`0.1.1` 修复 78MB 客户端在 512M 堆下的 OOM，`0.1.2` 增加播放壳/大小屏/加载反馈，`0.1.3` 修开输入法（IME）后打不出字，`0.2.0` 加 `/play` 直播推流，`0.2.1` 加 X 直播 + 推流卡顿根因修复，`0.2.2` 加服务器预设/分享浮层/直播凭据前置校验/移动端适配/branding）。
 - **GHCR 包已设为 public**，宿主机可直接 `docker pull`，无需登录。
   若遇到限流/网络问题，仍可 `docker login ghcr.io` 或本地 `docker build`。
 - 升级：改 `.env` 的 `WEBMC_IMAGE` → `./orzmc.sh up`。建议钉 digest（与其它镜像一致）。
-  `0.2.1` digest：`sha256:46d23e8a0418d2d35d761a623bd02abdecb927e17965ed111b9fef687390fffc`
-  （上一版 `0.2.0`：`sha256:61ca18da7f7c2966e184129e03d46f6d3fdbc0eab2af6878a89cf4576645bc10`；
+  `0.2.2` digest：`sha256:ddf40317e1aa9daee12be29b298404501774ff2d5ddfda40ed9eb5af3e6fff52`
+  （上一版 `0.2.1`：`sha256:46d23e8a0418d2d35d761a623bd02abdecb927e17965ed111b9fef687390fffc`；
+  再上一版 `0.2.0`：`sha256:61ca18da7f7c2966e184129e03d46f6d3fdbc0eab2af6878a89cf4576645bc10`；
   `0.1.3`：`sha256:4db81dd63e948e7afe166ab6783c31f22ca51d641193d72c8c6f3b0e61eff6b4`；
   `0.1.2`：`sha256:ef0fb1d7dceab28c153f067b01ca3d403bfbd3486123a12410bc2dc822dc4fd7`）。
-- **0.2.0 → 0.2.1 无破坏性变更**：无配置项重命名/删除，回滚只需把 `WEBMC_IMAGE` 改回旧 tag（见 ADR-047）。
-  唯一需要注意的两处行为变化：① 显式设过 `WEBMC_STREAM_ALLOWED_HOSTS` 的部署要**自己补上 `*.live.x.com`**（否则用 X 推流会被白名单拦下，显式值覆盖而不是追加）；② `WEBMC_STREAM_MAX_BITRATE` 缺省 8000 → 9000（B 站/YouTube 仍各自封顶 8000，只有 X 用 9000）。
+- **0.2.1 → 0.2.2 无破坏性变更**：无配置项重命名/删除，回滚只需把 `WEBMC_IMAGE` 改回旧 tag（见 ADR-048）。
+  新增两个可选变量：`WEBMC_SERVER_PRESETS`（首页常用服务器地址，逗号分隔）与 `WEBMC_DEFAULT_SERVER`（首页默认服务器）；留空时行为与 0.2.1 一致。
 
 ### 6.1 直播推流（0.2.0+，默认关闭）
 
