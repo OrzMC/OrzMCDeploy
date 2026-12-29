@@ -468,6 +468,34 @@ check "signaling 键保持 4 空格缩进" "2" \
     "$(grep -cE '^    (advertise-addresses|stun-discovery):' "$cfgf")"
 check "没有键被写到 bedrock 一级" "0" \
     "$(grep -cE '^  (advertise-addresses|stun-discovery):' "$cfgf")"
+
+# ===========================================================================
+section "Geyser 广播地址：公共 DoH 解析 + 特殊网段过滤（fake-ip 回归）"
+for ip in 198.18.1.50 198.19.0.9 192.168.0.33 10.1.2.3 172.20.0.5 100.64.1.1 \
+          127.0.0.1 169.254.1.1 203.0.113.9 192.0.2.1 198.51.100.7 224.0.0.1 0.0.0.0 255.255.255.255; do
+    if eagler_is_public_ipv4 "$ip"; then fail "特殊网段 $ip 应被拒"; else ok "拒绝特殊网段 $ip"; fi
+done
+for ip in 114.240.148.81 8.8.8.8 1.1.1.1 172.15.0.1 172.32.0.1 1.2.3.4.5; do
+    if [ "$ip" = "1.2.3.4.5" ]; then
+        if eagler_is_public_ipv4 "$ip"; then fail "畸形地址 $ip 应被拒"; else ok "拒绝畸形地址 $ip"; fi
+    elif eagler_is_public_ipv4 "$ip"; then ok "接受公网 $ip"
+    else fail "公网 $ip 被误拒"; fi
+done
+# mock curl：宿主 Clash fake-ip 时 DoH 只可能给出 198.18.x.x → 必须丢弃，不能写给 Geyser
+curl() {
+    printf '%s' '{"Status":0,"Answer":[{"name":"dev.jokerhub.cn","type":1,"TTL":300,"data":"198.18.1.50"}]}'
+}
+check "DoH 只拿到 fake-ip 时不返回假地址" "" \
+    "$(eagler_resolve_public_ipv4 dev.jokerhub.cn || true)"
+# 正常链路：CNAME 链（type=5）后跟真实 A（type=1）→ 取 A 记录
+curl() {
+    printf '%s' '{"Status":0,"Answer":[{"name":"dev.jokerhub.cn","type":5,"TTL":300,"data":"home.jokerhub.cn"},{"name":"home.jokerhub.cn","type":1,"TTL":300,"data":"114.240.148.81"}]}'
+}
+check "DoH 取 A 记录（跳过 CNAME）" "114.240.148.81" "$(eagler_resolve_public_ipv4 dev.jokerhub.cn)"
+# 两个端点都失败 → 返回 1（由调用方 warn 并回落域名写法）
+curl() { return 28; }
+if eagler_resolve_public_ipv4 dev.jokerhub.cn >/dev/null; then fail "DoH 全失败应返回非零"; else ok "DoH 全失败返回非零"; fi
+unset -f curl
 eg_env 'ENABLE_VELOCITY=true
 VELOCITY_SERVERS=lobby=MCSM-716c2f:25565,survival=25566'
 mkdir -p "$EG_DIR/eagler"

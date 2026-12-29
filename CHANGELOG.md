@@ -11,6 +11,28 @@
 > 免克隆安装（`install.sh`）默认拉取**最新 Release**；因此每个 Release 的 tarball 决定
 > 新装用户拿到的运行时版本。详见 [ADR-018](docs/architecture.md)。
 
+## [0.8.6] - 2026-12-29
+
+### Fixed
+
+- **基岩信令起不来（`Built-in signaling could not start`）**：`up` 给 Geyser-Velocity 写的
+  `signaling.advertise-addresses` 是域名，Geyser 启动时用容器解析器查它；宿主跑着代理/VPN
+  （Mihomo / Clash TUN）时容器的外网 DNS 被 fake-ip 接管，域名答成 `198.18.x.x`（特殊网段），
+  Geyser 的 `AdvertisedAddresses.requireUsable` 直接拒绝 → 整个信令不启动，基岩客户端进不了服。
+  生成器（`lib/eagler.sh`）改为经公共 DoH（`1.1.1.1` / `8.8.8.8` 的 HTTPS JSON 端点，`--noproxy`）
+  解析 `EAGLER_PUBLIC_HOST` 的 A 记录，把 **字面 IPv4:端口** 写进 `advertise-addresses`，
+  与宿主/容器解析器无关；解析结果会过滤私网/环回/CGNAT/198.18.0.0/15 等特殊网段并打印
+  `Geyser 广播地址: <域名> → <IPv4>:<端口>`。DoH 不可用时 warn 并回落为域名写法（旧行为）。
+- `tests/windows_ci.sh` 增补：特殊网段过滤、CNAME 链取 A 记录、只拿到 fake-ip 时拒绝、DoH 全失败返回非零。
+- 文档：`docs/eaglercraft-deploy.md` §9 / §10 改为「广播地址写 DoH 解析后的 IPv4」，并把
+  「配置写域名 + compose.site.yaml 给代理容器指定 DNS」的旧做法删掉（ADR-040 后代理已是面板实例，
+  容器 DNS 改不掉 fake-ip）。
+
+### 升级须知
+
+`./orzmc.sh -d <数据目录> up` 会重新解析并改写配置；因为 Geyser 只在启动时读配置，
+随后需在面板里重启 velocity 实例。WAN IP 变化后同样：先 `up` 再重启 velocity。
+
 ## [0.8.5] - 2026-12-29
 
 ### Fixed

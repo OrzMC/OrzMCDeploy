@@ -369,6 +369,52 @@ eagler_cfg_set() { # <file> <section> <key> <value>
     ' "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
 }
 
+# 该 IPv4 是否是可公网通告的地址（Geyser 的 AdvertisedAddresses.requireUsable 会拒
+# 私网/环回/链路本地/CGNAT/文档/基准测试等特殊网段，故这里提前过滤）。
+eagler_is_public_ipv4() { # <ip> → 0=可用
+    local ip="$1" a b c d o
+    case "$ip" in ''|*[!0-9.]*) return 1 ;; esac
+    IFS=. read -r a b c d <<<"$ip"
+    [ -n "$d" ] || return 1
+    for o in "$a" "$b" "$c" "$d"; do
+        case "$o" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$o" -le 255 ] || return 1
+    done
+    if [ "$a" -eq 0 ] || [ "$a" -eq 10 ] || [ "$a" -eq 127 ] || [ "$a" -eq 169 ] || [ "$a" -ge 224 ]; then return 1; fi
+    if [ "$a" -eq 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; then return 1; fi
+    if [ "$a" -eq 192 ] && [ "$b" -eq 168 ]; then return 1; fi
+    if [ "$a" -eq 100 ] && [ "$b" -ge 64 ] && [ "$b" -le 127 ]; then return 1; fi
+    if [ "$a" -eq 198 ] && { [ "$b" -eq 18 ] || [ "$b" -eq 19 ] || { [ "$b" -eq 51 ] && [ "$c" -eq 100 ]; }; }; then return 1; fi
+    if [ "$a" -eq 192 ] && [ "$b" -eq 0 ] && [ "$c" -eq 2 ]; then return 1; fi
+    if [ "$a" -eq 203 ] && [ "$b" -eq 0 ] && [ "$c" -eq 113 ]; then return 1; fi
+    if [ "$a" -eq 192 ] && [ "$b" -eq 88 ] && [ "$c" -eq 99 ]; then return 1; fi
+    return 0
+}
+
+# 经公共 DoH（1.1.1.1 / 8.8.8.8，无 SNI 依赖、不走本机解析器）取域名的 A 记录 IPv4。
+# 为什么不用容器/宿主解析器：宿主跑 Mihomo/Clash TUN 时，容器的外网 DNS 查询被 fake-ip
+# 劫持 → 域名解析成 198.18.0.0/15 的假地址 → Geyser 起信令时报
+# `Advertised address 198.18.1.50 is special purpose, no player can reach it`。
+eagler_resolve_public_ipv4() { # <host> → 打印可用公网 IPv4；失败返回 1
+    local host="$1" url resp ips ip
+    [ -n "$host" ] || return 1
+    for url in "https://1.1.1.1/dns-query" "https://8.8.8.8/resolve"; do
+        resp="$(curl -sS --noproxy '*' -m 8 -H 'accept: application/dns-json' \
+            "${url}?name=${host}&type=A" 2>/dev/null)" || continue
+        [ -n "$resp" ] || continue
+        # 每个 answer 对象一行；只认 type=1（A），CNAME 链（type=5）跳过
+        ips="$(printf '%s' "$resp" | tr '{' '\n' | grep '"type"[[:space:]]*:[[:space:]]*1,' \
+            | sed 's/.*"data"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/')"
+        for ip in $ips; do
+            if eagler_is_public_ipv4 "$ip"; then
+                echo "$ip"
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+
 # Geyser-Velocity 首次启动后修正：端口/后端/认证方式。返回 0=有改动。
 eagler_patch_geyser() {
     local f="$1" before after gp gw
@@ -385,15 +431,23 @@ eagler_patch_geyser() {
     # 广播地址：advertise-addresses 为空时 Geyser 用 STUN 探测本机出口 IP；宿主跑着
     # 系统代理/VPN（Mihomo TUN 等）时会探到 VPN 出口 → 外网基岩客户端拿到错地址连不上。
     # 这里按 .env 的 LAN_HOST_IP + EAGLER_PUBLIC_HOST 显式写出，并关掉 STUN。
-    local lan adv
+    # 公网条目写「解析后的 IPv4:端口」而不是域名：Geyser 启动时用容器解析器查域名，
+    # 而宿主 Clash TUN 的 fake-ip 会把容器的外网 DNS 答成 198.18.x.x（特殊网段），
+    # Geyser 直接拒绝并让信令起不来（`Built-in signaling could not start`）。
+    # IPv4 经公共 DoH 取得，与容器/宿主解析器无关；WAN IP 变了重跑一次 up 即可。
+    local lan host pub adv
     lan="$(read_env_value LAN_HOST_IP)"
+    host="$(eagler_public_host)"
     adv=""
     if [ -n "$lan" ]; then adv="\"${lan}\""; fi
-    if [ -n "$(eagler_public_host)" ]; then
-        if [ -n "$adv" ]; then
-            adv="${adv}, \"$(eagler_public_host)\""
+    if [ -n "$host" ]; then
+        pub="$(eagler_resolve_public_ipv4 "$host")" || pub=""
+        if [ -n "$pub" ]; then
+            info "Geyser 广播地址: ${host} → ${pub}:${gp}"
+            if [ -n "$adv" ]; then adv="${adv}, \"${pub}:${gp}\""; else adv="\"${pub}:${gp}\""; fi
         else
-            adv="\"$(eagler_public_host)\""
+            warn "无法经公共 DoH 解析 ${host} 的 A 记录，广播地址回落为域名写法；若宿主有代理/VPN fake-ip，基岩信令会起不来（日志: Advertised address ... is special purpose）"
+            if [ -n "$adv" ]; then adv="${adv}, \"${host}\""; else adv="\"${host}\""; fi
         fi
     fi
     if [ -n "$adv" ]; then
