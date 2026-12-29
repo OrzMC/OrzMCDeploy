@@ -102,7 +102,12 @@ EOF
         [ -n "$domain" ] || continue
         name="$(printf '%s' "$domain" | cut -d. -f1)"
         # shellcheck disable=SC2016  # {$CF_DNS_API_TOKEN} 是 Caddyfile 占位符，故意不求值
-        printf '\n# %s -> %s\n%s {\n\ttls {\n\t\tdns cloudflare {$CF_DNS_API_TOKEN}\n\t}\n' \
+        # DNS-01 传播检查：走公共解析器（1.1.1.1/8.8.8.8）并放宽等待。
+        # 背景：本机/WSL 上游解析器会对「TXT 还没出现」的 NXDOMAIN 做负缓存
+        # （jokerhub.cn 的 SOA minimum = 1800s），Cloudflare API 写入到各权威 NS
+        # 可见有 ~40s 延迟，默认 2 分钟超时里反复查到同一个负缓存结果 →
+        # "timed out waiting for record to fully propagate"。
+        printf '\n# %s -> %s\n%s {\n\ttls {\n\t\tdns cloudflare {$CF_DNS_API_TOKEN}\n\t\tresolvers 1.1.1.1 8.8.8.8\n\t\tpropagation_timeout 5m\n\t\tpropagation_delay 15s\n\t}\n' \
             "$domain" "$upstream" "$domain"
         if site_has_opt "$opts" encode; then
             printf '\tencode zstd gzip\n'
